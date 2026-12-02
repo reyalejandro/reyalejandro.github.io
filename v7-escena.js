@@ -103,7 +103,7 @@ try {
     // Zona libre: entre el texto de la etapa (arriba) y el espectro (abajo), a todo el ancho
     const panel = document.querySelector('.tray-pasos')?.getBoundingClientRect(), espectro = document.querySelector('.espectro')?.getBoundingClientRect();
     // El botón «Ciclo completo» queda abajo a la derecha: las etiquetas tampoco bajan hasta él
-    const botonC = document.querySelector('[data-ver-todo]'), bc = botonC?.offsetParent ? botonC.getBoundingClientRect() : null;
+    const bcs = [...document.querySelectorAll('[data-ver-todo], #ciclo .avanzar')].filter(x => x.offsetParent).map(x => x.getBoundingClientRect());
     const minX = 16, maxX = innerWidth - 16, minY = (panel ? panel.bottom : 0) + 6, maxY = (espectro ? espectro.top : innerHeight) - 10;
     const vivo = !quieto();
     // Con el zoom, el tramo activo ocupa el centro de la zona: las etiquetas lo rodean en un óvalo ancho (la zona es baja y
@@ -145,8 +145,8 @@ try {
     for (let pasada = 0; pasada < 10; pasada++) {
       for (const e of etiquetas) {
         e.x = Math.min(Math.max(e.x, minX), maxX - e.w); e.y = Math.min(Math.max(e.y, minY), maxY - e.h);
-        // Sólo las que caen sobre el botón «Ciclo completo» lo esquivan subiendo
-        if (bc && e.x + e.w > bc.left - 8 && e.x < bc.right + 8 && e.y + e.h > bc.top - 8) e.y = bc.top - 8 - e.h;
+        // Sólo las que caen sobre «Ciclo completo» o «Avanzar sección» los esquivan subiendo
+        for (const bc of bcs) if (e.x + e.w > bc.left - 8 && e.x < bc.right + 8 && e.y + e.h > bc.top - 8) e.y = bc.top - 8 - e.h;
       }
       for (let i = 0; i < etiquetas.length; i++) for (let j = i + 1; j < etiquetas.length; j++) {
         const a = etiquetas[i], b = etiquetas[j], sx = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + 8, sy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + 6;

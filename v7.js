@@ -157,19 +157,21 @@ requestAnimationFrame(() => requestAnimationFrame(() => { if (quieto()) titulos.
   document.addEventListener('movimiento', () => { if (!quieto() && enVista) { antes = performance.now(); requestAnimationFrame(mover); } });
 })();
 
-// ——— E058 + E083 · arquitectura con haces y celular con capturas, con un solo reloj de 4,2 s y botón de pausa ———
+// ——— E058 + E083 · «Flujo de un pedido» (02/12, reemplaza al recorrido circular) y celular con capturas: un solo reloj de
+// 2,6 s por paso y botón de pausa. El pedido sigue la ruta tienda → API → base → pagos → envíos → operación. ———
 (function escenario() {
   const descripciones = {
-    tienda: [['Tienda', 'Store'], ['Catálogo, carrito de invitado y cupones en Astro y TypeScript.', 'Catalog, guest cart and coupons in Astro and TypeScript.']],
-    api: [['API de comercio', 'Commerce API'], ['El servidor decide el precio, el stock y los descuentos: el navegador nunca fija un total.', 'The server decides price, stock and discounts: the browser never sets a total.']],
-    datos: [['Base de datos', 'Database'], ['PostgreSQL guarda el catálogo, los pedidos y los clientes.', 'PostgreSQL stores the catalog, orders and customers.']],
-    pagos: [['Pagos', 'Payments'], ['Mercado Pago Checkout Pro con conciliación e idempotencia: un reintento no cobra dos veces.', 'Mercado Pago Checkout Pro with reconciliation and idempotency: a retry never charges twice.']],
-    envios: [['Envíos', 'Shipping'], ['Con el código postal se cotiza el envío.', 'Shipping is quoted from the postcode.']],
-    operacion: [['Operación', 'Operations'], ['Automatizaciones en n8n y errores avisados por Sentry.', 'Automations in n8n and errors reported by Sentry.']],
+    tienda: [['Tienda', 'Store'], ['El pedido nace en la tienda: catálogo, carrito de invitado y cupones, en Astro y TypeScript.', 'The order starts in the store: catalog, guest cart and coupons, in Astro and TypeScript.']],
+    api: [['API de comercio', 'Commerce API'], ['Medusa recalcula precio, stock y descuentos: el navegador nunca fija un total.', 'Medusa recalculates price, stock and discounts: the browser never sets a total.']],
+    datos: [['Base de datos', 'Database'], ['PostgreSQL guarda el pedido junto al catálogo y los clientes.', 'PostgreSQL stores the order next to the catalog and the customers.']],
+    pagos: [['Pagos', 'Payments'], ['Mercado Pago Checkout Pro cobra con conciliación e idempotencia: un reintento no cobra dos veces.', 'Mercado Pago Checkout Pro charges with reconciliation and idempotency: a retry never charges twice.']],
+    envios: [['Envíos', 'Shipping'], ['El envío se cotiza con el código postal.', 'Shipping is quoted from the postcode.']],
+    operacion: [['Operación', 'Operations'], ['n8n automatiza lo que sigue y Sentry avisa si algo falla.', 'n8n automates what comes next and Sentry reports any error.']],
   };
-  const aristas = { tienda: ['e1'], api: ['e1', 'e2', 'e3', 'e4', 'e5'], datos: ['e2'], pagos: ['e3'], envios: ['e4'], operacion: ['e5'] };
-  const orden = ['api', 'tienda', 'pagos', 'envios', 'datos', 'operacion'];
-  const titulo = $('[data-arq-titulo]'), texto = $('[data-arq-texto]'), pausa = $('[data-arq-pausa]');
+  // Aristas del esquema 2D de respaldo (sin WebGL): la que llega a cada componente
+  const aristas = { tienda: ['e1'], api: ['e1'], datos: ['e2'], pagos: ['e3'], envios: ['e4'], operacion: ['e5'] };
+  const orden = ['tienda', 'api', 'datos', 'pagos', 'envios', 'operacion'];
+  const titulo = $('[data-arq-titulo]'), texto = $('[data-arq-texto]'), pausa = $('[data-arq-pausa]'), cuenta = $('[data-arq-paso]');
   const fotos = $$('[data-celular] img');
   let i = 0, actual = 'api', reloj = null, tomado = false;
   const viajar = id => $$(`[data-haz="${id}"]`).forEach(h => { if (quieto() || !h.getBoundingClientRect().width) return; h.removeAttribute('data-viaja'); h.getBoundingClientRect(); h.toggleAttribute('data-viaja', true); });
@@ -179,17 +181,18 @@ requestAnimationFrame(() => requestAnimationFrame(() => { if (quieto()) titulos.
     $$('.arq .arista').forEach(a => a.toggleAttribute('data-activa', aristas[clave].includes(a.id.slice(2))));
     aristas[clave].forEach(viajar);
     const [ti, de] = descripciones[clave]; titulo.textContent = t(...ti); texto.textContent = t(...de);
+    i = orden.indexOf(clave); if (cuenta) cuenta.textContent = `${String(i + 1).padStart(2, '0')} / ${String(orden.length).padStart(2, '0')}`;
   }
-  const pasar = () => { mostrar(orden[i = (i + 1) % orden.length]); fotos.forEach((f, k) => f.toggleAttribute('data-actual', k === i % fotos.length)); };
+  const pasar = () => { mostrar(orden[(i + 1) % orden.length]); sonar('click', { tono: 1.05 + i * .09, vol: .08 }); fotos.forEach((f, k) => f.toggleAttribute('data-actual', k === i % fotos.length)); };
   const rotularPausa = () => { pausa.textContent = tomado ? t('Seguir recorrido', 'Resume tour') : t('Pausar recorrido', 'Pause tour'); };
   const detener = () => { clearInterval(reloj); reloj = null; };
-  const arrancar = () => { if (!reloj && !tomado && !quieto()) reloj = setInterval(pasar, 4200); };
+  const arrancar = () => { if (!reloj && !tomado && !quieto()) reloj = setInterval(pasar, 2600); };
   $$('[data-nodo]').forEach(g => ['pointerenter', 'focus', 'click'].forEach(ev => g.addEventListener(ev, () => {
     tomado = true; detener(); rotularPausa(); texto.setAttribute('aria-live', 'polite'); if (actual !== g.dataset.nodo) mostrar(g.dataset.nodo);
   })));
   pausa.addEventListener('click', () => { tomado = !tomado; if (tomado) detener(); else { texto.removeAttribute('aria-live'); pasar(); arrancar(); } rotularPausa(); });
   document.addEventListener('idioma', () => { rotularPausa(); mostrar(actual); });
-  mostrar('api'); texto.removeAttribute('aria-live');
+  mostrar('tienda'); texto.removeAttribute('aria-live');
   if (!quieto()) pausa.hidden = false;
   rotularPausa();
   new IntersectionObserver(([e]) => { if (e.isIntersecting) { aristas[actual].forEach(viajar); arrancar(); } else detener(); }, { threshold: .3 }).observe($('.arquitectura'));
@@ -325,7 +328,7 @@ $$('[data-pase]:not(.practica)').forEach(f => new IntersectionObserver(([e], io)
 // ═══════════ v7 «Cromo vivo» ═══════════
 
 // ——— Fondo por sección: el tono de la sección que cruza el centro pinta el body, la barra del navegador y el ASCII ———
-const TINTES = { '#0A0A0A': [143, 166, 255], '#060A1E': [143, 166, 255], '#0A1020': [168, 176, 218], '#0A1842': [143, 166, 255], '#110B2E': [190, 160, 255], '#06171B': [120, 220, 205], '#1C0F2C': [230, 165, 255], '#041E28': [120, 200, 255], '#2D5BFF': [255, 255, 255] };
+const TINTES = { '#0A0A0A': [143, 166, 255], '#060A1E': [143, 166, 255], '#0A1020': [168, 176, 218], '#0A1842': [143, 166, 255], '#110B2E': [190, 160, 255], '#06171B': [120, 220, 205], '#1C0F2C': [230, 165, 255], '#041E28': [120, 200, 255], '#07150F': [46, 230, 168], '#2D5BFF': [255, 255, 255] };
 // El tinte (ASCII y rastro del puntero) no salta: se acerca al de la sección con cada cuadro. En el Ciclo DevOps toma el
 // color de la etapa activa y el fondo de la página se tiñe apenas con ese color.
 let tinte = [...TINTES['#0A0A0A']], tinteMeta = tinte.slice();
@@ -504,6 +507,49 @@ document.addEventListener('idioma', iconizar);
 // ——— Ciclo DevOps fijo: la sección queda quieta y el scroll elige la etapa. El ∞ está entero desde el comienzo y cada etapa
 // sale como un rayo de su color (un espectro dividido en ocho). Al lado, las herramientas de esa etapa y lo que hice en ella.
 // El espectro de abajo lleva a cada etapa; cada herramienta resalta dónde la usé. ———
+// ——— Secciones por pasos (pedido del dueño, 02/12: «que en ciclo devops cada etapa requiera una bajada de la rueda así es más
+// rápido para el usuario pasar de sección, junto con un botón que diga avanzar sección para saltearla; lo mismo para cada
+// sección con diapositivas»). Una muesca del ratón o un gesto del trackpad = un paso. El gesto termina después de 200 ms sin
+// eventos (la inercia que decae sigue siendo el mismo gesto); una muesca cuenta como nueva 220 ms después del paso anterior. Antes, el bloqueo de 450 a 1000 ms se comía una de
+// cada dos muescas (16 muescas para 8 etapas) y la inercia del trackpad saltaba varias etapas de un gesto. En el primer y el
+// último paso la rueda sale de la sección con un desplazamiento que se ve, sin muesca muerta. ———
+function ruedaPorPasos(sec, activo, paso) {
+  let suma = 0, ultimo = -1e4, ultimoPaso = 0, previo = 0, gastado = false;
+  addEventListener('wheel', e => {
+    const r = sec.getBoundingClientRect();
+    if (!activo() || e.ctrlKey || r.top > 1 || r.bottom < innerHeight - 1 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    const ahora = e.timeStamp, d = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 40 : 1); // hora del evento: un cuadro lento no parte el gesto
+    // Gesto nuevo: una pausa (salvo inercia que sigue bajando) o una muesca de ratón igual a la anterior, 220 ms después del paso
+    const inercia = d <= previo * 1.05 && ahora - ultimo < 450;
+    if ((ahora - ultimo > 200 && !inercia) || (d >= 50 && d === previo && ahora - ultimoPaso > 220)) { gastado = false; suma = 0; }
+    ultimo = ahora; previo = d;
+    if (gastado || (suma += d) < 24) return;
+    gastado = true; ultimoPaso = ahora;
+    paso(Math.sign(e.deltaY));
+  }, { passive: false });
+}
+function salirDe(sec, sentido) {
+  const top = sec.getBoundingClientRect().top + scrollY, fin = top + sec.offsetHeight - innerHeight;
+  scrollTo({ top: sentido > 0 ? fin + innerHeight * .35 : top - innerHeight * .35, behavior: quieto() ? 'instant' : 'smooth' });
+}
+// «Avanzar sección»: salta al comienzo de la sección siguiente y le pasa el foco a su título (teclado y lector). Va en el
+// marcado justo después del título de la sección, así con Tab se alcanza antes que las etapas.
+function botonAvanzar(sec, despuesDe) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'avanzar pildora compacta';
+  const rotular = () => { b.innerHTML = `<span class="rueda"><span>${t('Avanzar sección', 'Skip section')}</span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l5 5 5-5M7 12l5 5 5-5"/></svg>`; };
+  rotular(); document.addEventListener('idioma', rotular);
+  b.addEventListener('click', () => {
+    const secciones = $$('main > section'), sig = secciones[secciones.indexOf(sec) + 1]; if (!sig) return;
+    window.cvFicha?.cerrar();
+    // Se mide otra vez en el cuadro siguiente: al salir de una sección fija el diseño todavía se acomoda unos píxeles
+    const ir = () => scrollTo({ top: sig.getBoundingClientRect().top + scrollY + 1, behavior: 'instant' }); ir(); requestAnimationFrame(ir);
+    const h = $('h2', sig); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    sonar('click', { tono: .9, vol: .25 });
+  });
+  despuesDe.after(b); return b;
+}
+
 (function cicloFijo() {
   const sec = $('[data-trayectoria]'); if (!sec) return;
   const pasos = $$('[data-paso]', sec), botones = $$('[data-ir]', sec), lienzo = $('.tray-lienzo', sec);
@@ -570,24 +616,16 @@ document.addEventListener('idioma', iconizar);
   document.addEventListener('etapa', () => { fijada = null; });
   // Con la sección fija, cada paso de la rueda es una etapa (en el trackpad se juntan los deltas chicos). En la primera y la
   // última etapa el paso siguiente sale de la sección, sin pasos muertos.
-  let acumulado = 0, bloqueo = 0;
-  addEventListener('wheel', e => {
-    const r = sec.getBoundingClientRect();
-    if (e.ctrlKey || r.top > 1 || r.bottom < innerHeight - 1 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { acumulado = 0; return; }
+  ruedaPorPasos(sec, () => true, sentido => {
     // Con una ficha abierta, la rueda primero la cierra y no mueve nada más: mientras se lee, la escena queda quieta
-    if (window.cvFicha?.abierta()) { e.preventDefault(); const ya = performance.now(); if (ya >= bloqueo) { window.cvFicha.cerrar(); bloqueo = ya + 450; acumulado = 0; } return; }
-    const sentido = Math.sign(e.deltaY), destino = actual + sentido;
-    if (destino < 0) { e.preventDefault(); scrollTo({ top: inicio() - 2, behavior: 'instant' }); return; }
-    if (destino >= pasos.length) { e.preventDefault(); scrollTo({ top: inicio() + recorrido() + 2, behavior: 'instant' }); return; }
-    e.preventDefault();
-    const ahora = performance.now();
-    acumulado += Math.abs(e.deltaY);
-    if (ahora < bloqueo || acumulado < 40) return;
-    acumulado = 0; bloqueo = ahora + 450;
-    // La primera rueda después de llegar hace el zoom a la etapa actual en lugar de pasar a la siguiente
+    if (window.cvFicha?.abierta()) { window.cvFicha.cerrar(); return; }
+    // La primera rueda después de llegar hace el zoom a la etapa actual (pedido del 21/11: se llega viendo el ∞ entero)
     if (sentido > 0 && sec.dataset.completo === 'auto') { completo(''); return; }
+    const destino = actual + sentido;
+    if (destino < 0 || destino >= pasos.length) { salirDe(sec, sentido); return; }
     scrollTo({ top: lugar(destino), behavior: 'instant' }); elegir(destino);
-  }, { passive: false });
+  });
+  botonAvanzar(sec, $('.tray-cabeza', sec));
   $('.espectro', sec).addEventListener('keydown', e => {
     const i = botones.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (i < 0 || !d) return; e.preventDefault(); botones[(i + d + botones.length) % botones.length].focus();
@@ -949,18 +987,11 @@ if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
     pedir();
   }
   // Rueda: dentro de la sección fija, un paso de rueda = un paso. En el primero y el último, la rueda sale de la sección.
-  let acumulado = 0, bloqueo = 0;
-  addEventListener('wheel', e => {
-    if (!activo || e.ctrlKey || !fija() || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { acumulado = 0; return; }
-    const destino = meta + Math.sign(e.deltaY);
-    if (destino < 0) { e.preventDefault(); scrollTo({ top: inicio() - 2, behavior: 'instant' }); return; }
-    if (destino > N - 1) { e.preventDefault(); scrollTo({ top: inicio() + recorrido() + 2, behavior: 'instant' }); return; }
-    e.preventDefault();
-    const ahora = performance.now(); acumulado += Math.abs(e.deltaY);
-    if (ahora < bloqueo || acumulado < 40) return;
-    acumulado = 0; bloqueo = ahora + (destino <= 1 && meta <= 1 ? 800 : 450);
-    scrollTo({ top: lugar(destino), behavior: 'instant' });
-  }, { passive: false });
+  ruedaPorPasos(sec, () => activo, sentido => {
+    const destino = meta + sentido;
+    if (destino < 0 || destino > N - 1) salirDe(sec, sentido); else scrollTo({ top: lugar(destino), behavior: 'instant' });
+  });
+  botonAvanzar(sec, $('.capitulo-cabeza', sec));
   const pedir = () => { if (!pedido) { pedido = true; requestAnimationFrame(pintar); } };
   addEventListener('scroll', pedir, { passive: true }); addEventListener('resize', medir); document.addEventListener('movimiento', medir);
   medir();
@@ -1195,7 +1226,16 @@ const iconoPestana = (() => {
     return h;
   };
   function usos(li, terminos) {
-    const enteras = terminos.map(sinTildes), nucleo = t => t.split(' ').slice(1).join(' ').replace(/^((de|del|la|las|el|los|y|en|con) )+/, '');
+    const enteras = terminos.map(sinTildes);
+    const usoGeneral = $('[data-uso-general]', li);
+    if (usoGeneral && enteras.includes(sinTildes(usoGeneral.textContent.trim()))) {
+      marcadas = enteras;
+      return [{
+        donde: t('Habilidad técnica', 'Technical skill'),
+        frases: [t(usoGeneral.dataset.usoGeneral, usoGeneral.dataset.usoGeneralEn)]
+      }];
+    }
+    const nucleo = t => t.split(' ').slice(1).join(' ').replace(/^((de|del|la|las|el|los|y|en|con) )+/, '');
     let claves = enteras; const buscar = () => $$('dl dd', li).some(dd => claves.some(c => sinTildes(dd.textContent).includes(c)));
     if (!buscar()) { const otras = enteras.map(nucleo).filter(c => c.length > 5); if (otras.length) claves = otras; }
     const tiene = txt => claves.some(c => sinTildes(txt).includes(c)); marcadas = claves;
@@ -1390,20 +1430,13 @@ const iconoPestana = (() => {
       desde = pos; t0 = performance.now(); if (!animando) { animando = true; requestAnimationFrame(animar); }
     } else if (!animando) dibujar();
   }
-  // Rueda: dentro de la sección fija, un paso de rueda = una slide entera. Mientras dura el pase no se encadena otro.
-  // En la primera y la última slide la rueda sale de la sección. En el trackpad se juntan los deltas.
-  let acumulado = 0, bloqueo = 0;
-  addEventListener('wheel', e => {
-    if (!activo || e.ctrlKey || !fija() || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { acumulado = 0; return; }
-    const destino = meta + Math.sign(e.deltaY);
-    if (destino < 0) { e.preventDefault(); scrollTo({ top: inicio() - 2, behavior: 'instant' }); return; }
-    if (destino > total) { e.preventDefault(); scrollTo({ top: inicio() + recorrido() + 2, behavior: 'instant' }); return; }
-    e.preventDefault();
-    const ahora = performance.now(); acumulado += Math.abs(e.deltaY);
-    if (ahora < bloqueo || acumulado < 40) return;
-    acumulado = 0; bloqueo = ahora + TRANSICION * .8;
-    scrollTo({ top: lugar(destino), behavior: 'instant' });
-  }, { passive: false });
+  // Rueda: dentro de la sección fija, un paso de rueda = una slide entera (ruedaPorPasos). Si llega otro paso durante el
+  // pase, la animación arranca desde donde iba.
+  ruedaPorPasos(sec, () => activo, sentido => {
+    const destino = meta + sentido;
+    if (destino < 0 || destino > total) salirDe(sec, sentido); else scrollTo({ top: lugar(destino), behavior: 'instant' });
+  });
+  botonAvanzar(sec, $('.capitulo-cabeza', sec));
   const pedir = () => { if (!pedido) { pedido = true; requestAnimationFrame(pintar); } };
   addEventListener('scroll', pedir, { passive: true }); addEventListener('resize', medir); document.addEventListener('movimiento', medir);
   medir();
@@ -1467,15 +1500,6 @@ function lienzoVivo(cv, dibujar) {
   });
 })();
 
-// Proyecto · E007: el foco de la grilla de puntos sigue al puntero (sólo escribe --x/--y, una vez por cuadro)
-(function focoPuntos() {
-  const capa = $('[data-puntos]'); if (!capa) return;
-  const zona = capa.closest('section'); let e = null;
-  const mover = () => { const r = capa.getBoundingClientRect(); capa.style.setProperty('--x', `${e.clientX - r.left}px`); capa.style.setProperty('--y', `${e.clientY - r.top}px`); capa.style.setProperty('--foco', 1); e = null; };
-  zona.addEventListener('pointermove', ev => { if (!e) requestAnimationFrame(mover); e = ev; }, { passive: true });
-  zona.addEventListener('pointerleave', () => capa.style.setProperty('--foco', 0));
-})();
-
 // ——— Cambios de sección (pedido del dueño, 24/11): pasar de una sección a otra no es un scroll plano. Cada cambio tiene su
 // propia animación, ligada al scroll (se puede ir y volver) y sin repetir: el nombre se abre para dejar pasar al ∞, Experiencia
 // se enciende como un monitor después de «Monitorear», el Proyecto se abre como ventana de navegador mientras Experiencia
@@ -1484,7 +1508,7 @@ function lienzoVivo(cv, dibujar) {
 (function cambios() {
   const entran = $$('[data-cambio]'), salen = $$('[data-cambio-sale]'), visto = new Set();
   entran.forEach(s => s.style.setProperty('--tono', s.dataset.tono));
-  const TONOS = { monitor: 1.9, ventana: 1.3, credencial: 1.1, semitono: 1.6, marea: .8 };
+  const TONOS = { monitor: 1.9, ventana: 1.3, consola: 1.45, credencial: 1.1, semitono: 1.6, marea: .8 };
   const fijar = (el, prop, v) => { const t = v.toFixed(3); if (el.style.getPropertyValue(prop) !== t) el.style.setProperty(prop, t); };
   let pedido = false;
   function medir() {
@@ -1503,6 +1527,157 @@ function lienzoVivo(cv, dibujar) {
   const pedir = () => { if (!pedido) { pedido = true; requestAnimationFrame(medir); } };
   addEventListener('scroll', pedir, { passive: true }); addEventListener('resize', pedir); document.addEventListener('movimiento', pedir);
   medir();
+})();
+
+// ——— Repos · consola de despliegue (pedido del dueño, 02/12; respuesta: «Consola de despliegue»). Elegir un repo lo «despliega»:
+// la consola escribe el push (E018), cada job del pipeline se enciende en orden con un haz que baja por el riel (E058) y al final
+// queda el resultado real de su último CI, pedido a la API pública de GitHub (una vez por repo y por visita; si no responde, sólo
+// el enlace a Actions, sin inventar el estado). En escritorio es lista y ficha; en el celular, acordeón. Con movimiento reducido
+// todo aparece armado. Sin JS se lee la lista completa con sus enlaces. ———
+(function consola() {
+  const caja = $('[data-consola]'); if (!caja) return;
+  const repos = $$('.repo', caja), botones = repos.map(li => $('.repo-elegir', li));
+  const espera = ms => new Promise(r => setTimeout(r, ms));
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const corridas = new Map(), vistos = new Map();
+  let elegido = null, turno = 0;
+  const pedirCI = li => {
+    const { repo, wf } = li.dataset;
+    if (!corridas.has(repo)) corridas.set(repo, fetch(`https://api.github.com/repos/reyalejandro/${repo}/actions/workflows/${wf}/runs?per_page=1&status=completed&branch=main`, { signal: AbortSignal.timeout?.(6000) })
+      .then(r => r.ok ? r.json() : null).then(j => j?.workflow_runs?.[0] || null).catch(() => null));
+    return corridas.get(repo);
+  };
+  function pintarCI(li, run) {
+    const el = $('[data-repo-ci]', li), repo = li.dataset.repo;
+    vistos.set(li, run);
+    if (!run) { el.innerHTML = `<i class="ci-led"></i><a href="https://github.com/reyalejandro/${repo}/actions" target="_blank" rel="noopener">${t('Ver la última corrida en GitHub Actions', 'See the latest run on GitHub Actions')}</a>`; return; }
+    const ok = run.conclusion === 'success', min = Math.max(1, Math.round((Date.parse(run.updated_at) - Date.parse(run.run_started_at)) / 60000) || 1);
+    const url = /^https:\/\/github\.com\//.test(run.html_url) ? run.html_url : `https://github.com/reyalejandro/${repo}/actions`;
+    el.innerHTML = `<i class="ci-led"${ok ? ' data-ok' : ' data-falla'}></i><a href="${esc(url)}" target="_blank" rel="noopener">${esc(run.name)} #${Number(run.run_number)}</a><span>${ok ? t('en verde', 'green') : esc(run.conclusion)}</span><span>${min} min</span><small>${t('en vivo · API de GitHub', 'live · GitHub API')}</small>`;
+    li.toggleAttribute('data-ok', ok);
+  }
+  async function desplegar(li, animar) {
+    const yo = ++turno, ficha = $('.repo-ficha', li), cmd = $('.cmd', ficha), jobs = $$('.repo-jobs > li', ficha), texto = cmd.dataset.cmd;
+    const sigue = () => yo === turno && elegido === li;
+    const ci = pedirCI(li);
+    ficha.dataset.fase = 'corre'; $('[data-repo-ci]', ficha).textContent = '';
+    if (!animar || quieto()) { cmd.textContent = texto; jobs.forEach(j => { j.dataset.estado = 'ok'; }); ficha.dataset.fase = 'listo'; pintarCI(li, await ci); return; }
+    jobs.forEach(j => j.removeAttribute('data-estado')); cmd.textContent = '';
+    for (let i = 1; i <= texto.length; i++) { cmd.textContent = texto.slice(0, i); await espera(26); if (!sigue()) return; }
+    await espera(180);
+    for (const [k, j] of jobs.entries()) {
+      if (!sigue()) return;
+      j.dataset.estado = 'corre'; sonar('click', { tono: 1.15 + k * .14, vol: .12 });
+      await espera(460); if (!sigue()) return;
+      j.dataset.estado = 'ok';
+    }
+    const run = await ci; if (!sigue()) return;
+    ficha.dataset.fase = 'listo'; pintarCI(li, run); sonar(run && run.conclusion !== 'success' ? 'error' : 'success', { vol: .18 });
+  }
+  function elegir(li, animar = true) {
+    if (elegido === li) return;
+    elegido = li;
+    repos.forEach(r => { const si = r === li; r.toggleAttribute('data-elegido', si); $('.repo-elegir', r).setAttribute('aria-expanded', String(si)); $('.repo-ficha', r).hidden = !si; });
+    desplegar(li, animar);
+  }
+  repos.forEach(li => { $('[data-repo-ci]', li).setAttribute('aria-live', 'polite'); $('.repo-ficha', li).hidden = true; });
+  botones.forEach((b, k) => {
+    b.addEventListener('click', () => elegir(repos[k]));
+    b.addEventListener('keydown', e => {
+      const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      const destino = e.key === 'Home' ? 0 : e.key === 'End' ? botones.length - 1 : d ? (k + d + botones.length) % botones.length : -1;
+      if (destino < 0) return; e.preventDefault(); botones[destino].focus();
+    });
+  });
+  caja.toggleAttribute('data-js', true);
+  // El primero queda elegido; su despliegue corre la primera vez que la consola se ve
+  elegido = null; const primero = repos[0];
+  primero.toggleAttribute('data-elegido', true); botones[0].setAttribute('aria-expanded', 'true'); $('.repo-ficha', primero).hidden = false;
+  $('.cmd', primero).textContent = $('.cmd', primero).dataset.cmd;
+  new IntersectionObserver(([e], io) => { if (!e.isIntersecting) return; io.disconnect(); elegido = null; repos.forEach(r => r.removeAttribute('data-elegido')); elegir(primero); }, { threshold: .35 }).observe(caja);
+  document.addEventListener('idioma', () => { for (const [li, run] of vistos) pintarCI(li, run); });
+})();
+
+// ——— Fondos vivos por sección (pedido del dueño, 02/12: «agregar fondos de pantalla en cada sección aesthetic»; respuesta:
+// «Familia de fondos vivos»). Un mismo mundo, puntos y signos claros sobre el tono de cada sección, con un dibujo propio:
+// trama de puntos con una ola lenta (Proyecto, sale de la grilla E007 de antes), ruido con degradado (Experiencia, debajo de
+// la topografía), ASCII de terreno (Repos) y semitono (En vivo). La portada (ciudad en puntos), el Ciclo (ASCII de la ciudad),
+// Formación (aurora) y Contacto (constelación) conservan el suyo. Todos reaccionan apenas al puntero, como una lupa. Con
+// movimiento reducido quedan en un cuadro fijo que sólo responde al puntero: lo mueve la mano de quien mira, no corre solo.
+// Referencias: 3day.studio (Halftone con lupa, Terrain of characters) y motes (el puntero es una capa aparte de cada efecto). ———
+(function fondosVivos() {
+  // Terreno suave de senos: −1 a 1, barato y sin semillas
+  const campo = (x, y, t) => Math.sin(x * .9 + t * .35) * Math.sin(y * 1.1 - t * .27) * .5 + Math.sin((x + y) * .55 + t * .5) * .3 + Math.sin(x * .31 - y * .47 + t * .2) * .2;
+  const lupa = (p, x, y, R) => { if (p.f < .01) return 0; const d = Math.hypot(x - p.x, y - p.y); return d >= R ? 0 : p.f * (1 - d / R) ** 2; };
+  // Atlas del ASCII: cada signo en seis niveles de luz, dibujado una vez (fillText por celda costaba demasiado)
+  const SIGNOS = ' .:-=+*#', NIVELES = [.09, .15, .23, .33, .46, .62], CELDA = 32;
+  let atlas = null;
+  const armarAtlas = () => {
+    atlas = document.createElement('canvas'); atlas.width = CELDA * SIGNOS.length; atlas.height = CELDA * NIVELES.length;
+    const a = atlas.getContext('2d'); a.font = '500 22px "IBM Plex Mono", monospace'; a.textAlign = 'center'; a.textBaseline = 'middle';
+    NIVELES.forEach((v, n) => { a.fillStyle = `rgba(46,230,168,${v})`; [...SIGNOS].forEach((s, i) => a.fillText(s, i * CELDA + CELDA / 2, n * CELDA + CELDA / 2 + 1)); });
+  };
+  document.fonts?.ready.then(() => { atlas = null; });
+  // Grano para el ruido con degradado: una tesela de 128 px que se corre de a saltos
+  let grano = null;
+  const armarGrano = c => { const g = document.createElement('canvas'); g.width = g.height = 128; const x = g.getContext('2d'), im = x.createImageData(128, 128);
+    for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 22; }
+    x.putImageData(im, 0, 0); grano = c.createPattern(g, 'repeat'); };
+  const MANCHAS = [[155, 123, 255, 0, 1.3, .07, .55], [45, 91, 255, 2.1, .4, .05, .6], [143, 166, 255, 4.2, 2.6, .09, .45]];
+  const DIBUJOS = {
+    puntos(c, w, h, t, p) {
+      const paso = 26; c.clearRect(0, 0, w, h);
+      for (const [color, minimo] of [['rgba(200,212,255,.26)', 0], ['rgba(143,166,255,.75)', .25]]) {
+        c.fillStyle = color; c.beginPath();
+        for (let y = paso / 2; y < h; y += paso) for (let x = paso / 2; x < w; x += paso) {
+          const l = lupa(p, x, y, 230); if (l < minimo) continue;
+          const onda = .5 + .5 * Math.sin(x * .011 + y * .006 - t * 1.1), r = minimo ? .6 + l * 2.2 : .7 + onda * .75 + l * 1.4;
+          c.moveTo(x + r, y); c.arc(x, y, r, 0, 6.2832);
+        }
+        c.fill();
+      }
+    },
+    semitono(c, w, h, t, p) {
+      const paso = 16; c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(120,200,255,.2)'; c.beginPath();
+      for (let f = 0, y = paso / 2; y < h; y += paso * .87, f++) for (let x = f % 2 ? paso : paso / 2; x < w; x += paso) {
+        const v = campo(x / 210, y / 190, t * .7) * .5 + .5, r = Math.min(paso * .48, paso * .44 * v * v + lupa(p, x, y, 200) * 5);
+        if (r < .4) continue; c.moveTo(x + r, y); c.arc(x, y, r, 0, 6.2832);
+      }
+      c.fill();
+    },
+    ascii(c, w, h, t, p) {
+      if (!atlas) armarAtlas();
+      const paso = 16; c.clearRect(0, 0, w, h);
+      for (let y = 0; y < h; y += paso) for (let x = 0; x < w; x += paso) {
+        const v = campo(x / 260, y / 170, t * .6) * .5 + .5, k = Math.min(.999, v ** 1.5 + lupa(p, x + 8, y + 8, 220) * .85);
+        const i = Math.floor(k * SIGNOS.length); if (!i) continue;
+        c.drawImage(atlas, i * CELDA, Math.min(5, Math.floor(k * 6)) * CELDA, CELDA, CELDA, x, y, paso, paso);
+      }
+    },
+    ruido(c, w, h, t, p) {
+      c.clearRect(0, 0, w, h); c.globalCompositeOperation = 'lighter';
+      for (const [r, g, b, fx, fy, vel, tam] of MANCHAS) {
+        const x = w * (.5 + .4 * Math.sin(t * vel * 6 + fx)), y = h * (.5 + .36 * Math.cos(t * vel * 5 + fy)), rad = Math.max(w, h) * tam;
+        const gr = c.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, `rgba(${r},${g},${b},.16)`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+        c.fillStyle = gr; c.fillRect(0, 0, w, h);
+      }
+      if (p.f > .01) { const gr = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, 320); gr.addColorStop(0, `rgba(190,200,255,${(.1 * p.f).toFixed(3)})`); gr.addColorStop(1, 'rgba(190,200,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, h); }
+      c.globalCompositeOperation = 'source-over';
+      if (!grano) armarGrano(c);
+      const dx = t ? Math.floor(t * 12) % 4 * 31 : 0; c.save(); c.translate(-dx, -dx); c.fillStyle = grano; c.fillRect(0, 0, w + dx, h + dx); c.restore();
+    },
+  };
+  $$('[data-fondo-vivo]').forEach(cv => {
+    const dibujo = DIBUJOS[cv.dataset.fondoVivo]; if (!dibujo) return;
+    const zona = cv.closest('section'), p = { x: -1e4, y: -1e4, f: 0, meta: 0 };
+    let ultimo = null;
+    const pintar = (c, w, h, ahora) => { ultimo = [c, w, h]; p.f += (p.meta - p.f) * (ahora ? .08 : 1); dibujo(c, w, h, (ahora || 0) / 1000, p); };
+    lienzoVivo(cv, pintar);
+    let pedido = false;
+    const quietoConPuntero = () => { if (!quieto() || !ultimo || pedido) return; pedido = true; requestAnimationFrame(() => { pedido = false; pintar(...ultimo, 0); }); };
+    zona.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); p.x = e.clientX - r.left; p.y = e.clientY - r.top; p.meta = 1; quietoConPuntero(); }, { passive: true });
+    zona.addEventListener('pointerleave', () => { p.meta = 0; quietoConPuntero(); });
+  });
 })();
 
 aplicarIdioma();

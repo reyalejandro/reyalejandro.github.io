@@ -137,22 +137,34 @@ if (cajas.length) try {
     return escena;
   }
 
-  // ——— Arquitectura de la tienda: seis nodos con forma propia sobre una grilla; el elegido se ilumina y se separa en capas,
-  // y por sus conexiones viajan paquetes de luz. Lo elige la misma lógica de recorrido de antes (atributo data-activo). ———
+  // ——— Arquitectura de la tienda como «Flujo de un pedido» (pedido del dueño, 02/12: «la animación circular del esquema de
+  // medusa me parece muy informal e infantil»; respuesta elegida: «Flujo de un pedido»). Diagrama isométrico sobrio en dos
+  // filas que se recorren como una S: tienda → API → base de datos, y a la vuelta pagos → envíos → operación. Un pedido (una
+  // caja chica con luz propia) viaja por los cables paso a paso; cada componente se enciende al recibirlo, los ya recorridos
+  // quedan a media luz y su etiqueta se activa. Sin discos ni anillos que laten: placas cuadradas con un filo de luz. El paso
+  // lo decide v7.js (escenario) con data-activo en las etiquetas; con movimiento reducido el pedido aparece en su lugar. ———
   const arq = document.querySelector('[data-escena="arquitectura"]');
   if (arq) motor(arq, ({ mundo }) => {
+    const RUTA = ['tienda', 'api', 'datos', 'pagos', 'envios', 'operacion'];
+    const POS = { tienda: [-3.5, 1.7], api: [0, 1.7], datos: [3.5, 1.7], pagos: [3.5, -1.8], envios: [0, -1.8], operacion: [-3.5, -1.8] };
+    const ALTO = { tienda: 2.35, api: 2.1, datos: 1.95, pagos: 1.35, envios: 1.45, operacion: 1.75 };
     const nodos = {}, anclas = {}, tocables = [];
-    const nodo = (clave, x, z, alto) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.userData = { clave, act: 0, capas: [] }; mundo.add(g); nodos[clave] = g; tocables.push(g); anclas[clave] = new THREE.Object3D(); anclas[clave].position.set(0, alto, 0); g.add(anclas[clave]); return g; };
-    const base = g => { const b = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, .04, 48), new THREE.MeshBasicMaterial({ color: 0x2d5bff, transparent: true, opacity: .12 })); b.position.y = .02; g.add(b); g.userData.base = b; };
+    const nodo = clave => {
+      const g = new THREE.Group(), [x, z] = POS[clave]; g.position.set(x, 0, z); g.userData = { clave, act: 0, capas: [] }; mundo.add(g); nodos[clave] = g; tocables.push(g);
+      anclas[clave] = new THREE.Object3D(); anclas[clave].position.set(0, ALTO[clave], 0); g.add(anclas[clave]);
+      const placa = new THREE.Mesh(caja3(2.3, .04, 2.3, .015), M.cuerpo()); placa.position.y = .02; g.add(placa);
+      const filo = new THREE.Mesh(caja3(2.42, .012, 2.42, .005), new THREE.MeshBasicMaterial({ color: 0x8fa6ff, transparent: true, opacity: .14, toneMapped: false })); filo.position.y = .006; g.add(filo);
+      g.userData.filo = filo; return g;
+    };
     // Tienda: pantalla con la grilla del catálogo
-    const tienda = nodo('tienda', -3.6, .2, 2.35); base(tienda);
+    const tienda = nodo('tienda');
     const catalogo = lienzoTex(256, 170, (c, w, h) => { c.fillStyle = '#0b1030'; c.fillRect(0, 0, w, h); for (let f = 0; f < 2; f++) for (let k = 0; k < 3; k++) { c.fillStyle = '#3d5bd8'; c.fillRect(18 + k * 78, 22 + f * 72, 64, 58); c.fillStyle = '#8fa6ff'; c.fillRect(18 + k * 78, 66 + f * 72, 40, 6); } });
-    const pie = new THREE.Mesh(caja3(.9, .08, .6), M.cuerpo()); pie.position.y = .06; tienda.add(pie);
-    const palo = new THREE.Mesh(new THREE.CylinderGeometry(.06, .08, .7, 16), M.cromo()); palo.position.y = .45; tienda.add(palo);
-    const monitor = new THREE.Mesh(caja3(2, 1.35, .14, .07), M.cuerpo()); monitor.position.y = 1.4; tienda.add(monitor);
-    const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.17), new THREE.MeshBasicMaterial({ map: catalogo, toneMapped: false })); pantalla.position.set(0, 1.4, .075); tienda.add(pantalla);
-    // API de comercio: tres placas de servidor con LED; al elegirlas se separan
-    const api = nodo('api', 0, 0, 2.1); base(api);
+    const pie = new THREE.Mesh(caja3(.9, .08, .6), M.cuerpo()); pie.position.y = .08; tienda.add(pie);
+    const palo = new THREE.Mesh(new THREE.CylinderGeometry(.06, .08, .7, 16), M.cromo()); palo.position.y = .47; tienda.add(palo);
+    const monitor = new THREE.Mesh(caja3(2, 1.35, .14, .07), M.cuerpo()); monitor.position.y = 1.42; tienda.add(monitor);
+    const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.17), new THREE.MeshBasicMaterial({ map: catalogo, toneMapped: false })); pantalla.position.set(0, 1.42, .075); tienda.add(pantalla);
+    // API de comercio: tres placas de servidor con LED; al recibir el pedido se separan apenas
+    const api = nodo('api');
     for (let k = 0; k < 3; k++) {
       const placa = new THREE.Group(); placa.position.y = .22 + k * .42; api.add(placa); api.userData.capas.push(placa);
       placa.add(new THREE.Mesh(caja3(1.9, .32, 1.4, .06), M.cuerpo()));
@@ -160,57 +172,74 @@ if (cajas.length) try {
       for (let l = 0; l < 2; l++) { const led = new THREE.Mesh(new THREE.SphereGeometry(.035, 10, 8), M.led()); led.position.set(-.75 + l * .12, 0, .71); placa.add(led); }
       const raya = new THREE.Mesh(caja3(.5, .05, .02, .01), M.led(0x8fa6ff)); raya.position.set(.55, 0, .71); placa.add(raya);
     }
-    // Base de datos: tres discos
-    const datos = nodo('datos', 3.6, .2, 1.95); base(datos);
-    for (let k = 0; k < 3; k++) { const disco = new THREE.Mesh(new THREE.CylinderGeometry(.78, .78, .34, 48), M.cuerpo()); disco.position.y = .2 + k * .4; datos.add(disco); datos.userData.capas.push(disco); const aro = new THREE.Mesh(new THREE.TorusGeometry(.785, .015, 8, 48), M.led(0x8fa6ff)); aro.rotation.x = Math.PI / 2; aro.position.y = .17; disco.add(aro); }
-    // Pagos: tarjeta azul con su logo, flotando
-    const pagos = nodo('pagos', 1.7, -3.1, 1.25); base(pagos);
+    // Base de datos: tres discos apilados
+    const datos = nodo('datos');
+    for (let k = 0; k < 3; k++) { const disco = new THREE.Mesh(new THREE.CylinderGeometry(.78, .78, .34, 48), M.cuerpo()); disco.position.y = .22 + k * .4; datos.add(disco); datos.userData.capas.push(disco); const aro = new THREE.Mesh(new THREE.TorusGeometry(.785, .015, 8, 48), M.led(0x8fa6ff)); aro.rotation.x = Math.PI / 2; aro.position.y = .17; disco.add(aro); }
+    // Pagos: terminal con la tarjeta apoyada (quieta: antes flotaba y se mecía)
+    const pagos = nodo('pagos');
     const logo = lienzoTex(256, 160, (c, w, h) => { c.fillStyle = '#2d5bff'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 6; c.beginPath(); c.ellipse(64, 80, 34, 24, 0, 0, Math.PI * 2); c.stroke(); c.fillStyle = '#fff'; c.font = '600 26px "IBM Plex Mono", monospace'; c.fillText('Mercado', 112, 74); c.fillText('Pago', 112, 104); c.fillStyle = '#ffd34d'; c.fillRect(20, 120, 40, 22); });
+    const terminal = new THREE.Mesh(caja3(1.2, .5, .9, .08), M.cuerpo()); terminal.position.y = .29; pagos.add(terminal);
     const tarjeta = new THREE.Mesh(caja3(1.6, .07, 1, .05), [M.azul(), M.azul(), new THREE.MeshPhysicalMaterial({ map: logo, roughness: .3, clearcoat: 1 }), M.azul(), M.azul(), M.azul()]);
-    tarjeta.position.y = .75; tarjeta.rotation.z = -.08; pagos.add(tarjeta); pagos.userData.flota = tarjeta;
+    tarjeta.position.set(0, .62, 0); tarjeta.rotation.set(-.12, .18, 0); pagos.add(tarjeta);
     // Envíos: caja de cartón con cinta
-    const envios = nodo('envios', -1.6, 3.1, 1.45); base(envios);
-    const carton = new THREE.Mesh(caja3(1.05, .85, 1.05, .04), M.carton()); carton.position.y = .45; envios.add(carton);
-    const cinta1 = new THREE.Mesh(new THREE.BoxGeometry(.18, .02, 1.07), M.cinta()); cinta1.position.y = .885; envios.add(cinta1);
-    const cinta2 = new THREE.Mesh(new THREE.BoxGeometry(.18, .86, .02), M.cinta()); cinta2.position.set(0, .45, .535); envios.add(cinta2);
-    // Operación: caja con antena y una señal que late
-    const operacion = nodo('operacion', -3.1, -2.8, 1.95); base(operacion);
-    const op = new THREE.Mesh(caja3(.95, .7, .95, .08), M.cuerpo()); op.position.y = .37; operacion.add(op);
-    const antena = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .7, 10), M.cromo()); antena.position.y = 1.07; operacion.add(antena);
-    const senal = new THREE.Mesh(new THREE.SphereGeometry(.1, 16, 12), M.led(0x8fa6ff)); senal.position.y = 1.45; operacion.add(senal);
-    const onda = new THREE.Mesh(new THREE.TorusGeometry(.2, .012, 8, 40), new THREE.MeshBasicMaterial({ color: 0x8fa6ff, transparent: true })); onda.position.y = 1.45; operacion.add(onda);
-    // Conexiones al API, por el suelo, y paquetes de luz que viajan por las del nodo elegido
-    const CONEX = { e1: 'tienda', e2: 'datos', e3: 'pagos', e4: 'envios', e5: 'operacion' }, cables = {};
-    for (const [id, clave] of Object.entries(CONEX)) {
-      const a = nodos[clave].position, b = api.position, largo = a.distanceTo(b);
-      const cable = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, largo, 8), new THREE.MeshBasicMaterial({ color: 0x2b3a7a, toneMapped: false }));
-      cable.position.copy(a).add(b).multiplyScalar(.5).setY(.04); cable.rotation.z = Math.PI / 2; cable.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); mundo.add(cable);
-      const paquetes = [0, 1, 2].map(() => { const p = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 10), M.led(0xffffff)); p.visible = false; mundo.add(p); return p; });
-      cables[id] = { cable, a, b, paquetes, clave };
+    const envios = nodo('envios');
+    const carton = new THREE.Mesh(caja3(1.05, .85, 1.05, .04), M.carton()); carton.position.y = .47; envios.add(carton);
+    const cinta1 = new THREE.Mesh(new THREE.BoxGeometry(.18, .02, 1.07), M.cinta()); cinta1.position.y = .905; envios.add(cinta1);
+    const cinta2 = new THREE.Mesh(new THREE.BoxGeometry(.18, .86, .02), M.cinta()); cinta2.position.set(0, .47, .535); envios.add(cinta2);
+    // Operación: caja con antena y un LED que sólo titila cuando le llega el pedido
+    const operacion = nodo('operacion');
+    const op = new THREE.Mesh(caja3(.95, .7, .95, .08), M.cuerpo()); op.position.y = .39; operacion.add(op);
+    const antena = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .7, 10), M.cromo()); antena.position.y = 1.09; operacion.add(antena);
+    const senal = new THREE.Mesh(new THREE.SphereGeometry(.1, 16, 12), M.led(0x8fa6ff)); senal.position.y = 1.47; operacion.add(senal);
+    // Cables del recorrido, por el suelo: rectos, en ángulo recto (la S del pedido)
+    const cables = [];
+    for (let i = 0; i < RUTA.length - 1; i++) {
+      const a = nodos[RUTA[i]].position, b = nodos[RUTA[i + 1]].position, largo = a.distanceTo(b) - 2.3;
+      const cable = new THREE.Mesh(caja3(largo, .05, .12, .02), new THREE.MeshBasicMaterial({ color: 0x24306a, toneMapped: false }));
+      cable.position.copy(a).add(b).multiplyScalar(.5).setY(.03); cable.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); mundo.add(cable); cables.push(cable);
     }
-    const aristasDe = { tienda: ['e1'], datos: ['e2'], pagos: ['e3'], envios: ['e4'], operacion: ['e5'], api: ['e1', 'e2', 'e3', 'e4', 'e5'] };
-    let activo = 'api';
+    // El pedido: una caja chica blanca con luz propia que ilumina lo que tiene cerca
+    const pedido = new THREE.Mesh(caja3(.42, .42, .42, .06), new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0x8fa6ff, emissiveIntensity: .9, roughness: .25, clearcoat: 1 }));
+    const luzPedido = new THREE.PointLight(0x8fa6ff, 6, 3.2); pedido.add(luzPedido); mundo.add(pedido);
+    const ALTURA = .42, VIAJE = 950, pos = k => new THREE.Vector3(POS[k][0], ALTURA, POS[k][1]);
+    pedido.position.copy(pos('tienda'));
+    let activo = 'tienda', desde = pedido.position.clone(), hacia = desde.clone(), t0 = 0, salto = false, renace = false;
     const caja = document.querySelector('[data-escena="arquitectura"]');
-    const leer = () => { const b = caja.querySelector('.etq3d[data-activo]'); if (b) { activo = b.dataset.nodo; escenaArq.despertar?.(); } };
+    const leer = () => {
+      const b = caja.querySelector('.etq3d[data-activo]'); if (!b || b.dataset.nodo === activo) return;
+      const antes = RUTA.indexOf(activo), ahora = RUTA.indexOf(b.dataset.nodo);
+      desde = pedido.position.clone(); hacia = pos(b.dataset.nodo); t0 = performance.now();
+      renace = ahora === 0 && antes === RUTA.length - 1; // pedido nuevo: se apaga en operación y aparece en la tienda
+      salto = !renace && ahora !== antes + 1; // elegido a mano: vuela en arco en vez de seguir el cable
+      activo = b.dataset.nodo; escenaArq.despertar?.();
+    };
     new MutationObserver(leer).observe(caja.querySelector('.etiquetas3d'), { attributes: true, subtree: true, attributeFilter: ['data-activo'] });
+    const curva = t => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
     const escenaArq = {
       anclas, tocables, encuadrar: true, radio: 13.4, yaw: -.68, pitch: .62, mira: new THREE.Vector3(0, .55, 0),
       tic(ahora, dt, q) {
-        let anima = !q; const t = ahora / 1000;
-        for (const [clave, g] of Object.entries(nodos)) {
-          const meta = clave === activo ? 1 : 0; g.userData.act += (meta - g.userData.act) * (q ? 1 : .1);
+        const p = q ? 1 : Math.min(1, (ahora - t0) / VIAJE), s = curva(p);
+        if (renace) { pedido.scale.setScalar(p < .5 ? 1 - s * 2 : (s - .5) * 2 || .001); pedido.position.copy(p < .5 ? desde : hacia); }
+        else {
+          pedido.scale.setScalar(1);
+          // Por el cable: primero un eje y después el otro (ángulo recto); a mano: en línea con un arco
+          if (salto) pedido.position.lerpVectors(desde, hacia, s).setY(ALTURA + Math.sin(s * Math.PI) * 1.4);
+          else { const mx = Math.abs(hacia.x - desde.x) > .01; pedido.position.set(mx ? desde.x + (hacia.x - desde.x) * s : desde.x, ALTURA, mx ? desde.z : desde.z + (hacia.z - desde.z) * s); }
+        }
+        if (!q) pedido.rotation.y = s * Math.PI / 2;
+        const llego = p >= .85, idx = RUTA.indexOf(activo);
+        let listo = p >= 1;
+        RUTA.forEach((clave, i) => {
+          const g = nodos[clave], meta = clave === activo ? (llego ? 1 : 0) : i < idx ? .32 : 0;
+          const d = meta - g.userData.act; g.userData.act += d * (q ? 1 : .12); if (Math.abs(d) > .005) listo = false;
           const a = g.userData.act;
-          g.userData.capas.forEach((c, k) => { c.position.y = (clave === 'api' ? .22 + k * .42 : .2 + k * .4) + k * .3 * suave(a); });
-          g.userData.base.material.opacity = .1 + .28 * a; g.userData.base.scale.setScalar(1 + .12 * a);
-          g.traverse(o => { if (o.material?.emissive && o.material.emissiveIntensity !== undefined && !o.material.map) o.material.emissiveIntensity = .05 + .4 * a; });
-        }
-        if (!q) { pagos.userData.flota.position.y = .75 + Math.sin(t * 1.6) * .06; const f = (t * .8) % 1; onda.scale.setScalar(1 + f * 2.5); onda.material.opacity = 1 - f; senal.material.color.setHSL(.63, .9, .6 + .2 * Math.sin(t * 4)); }
-        const vivas = aristasDe[activo] || [];
-        for (const [id, c] of Object.entries(cables)) {
-          const si = vivas.includes(id); c.cable.material.color.setHex(si ? 0x8fa6ff : 0x2b3a7a);
-          c.paquetes.forEach((p, k) => { p.visible = si && !q; if (!p.visible) return; const f = ((t * .7) + k / 3) % 1, desde = activo === 'api' ? c.b : c.a, hacia = activo === 'api' ? c.a : c.b; p.position.lerpVectors(desde, hacia, f).setY(.12 + Math.sin(f * Math.PI) * .25); });
-        }
-        return anima;
+          g.userData.capas.forEach((c, k) => { c.position.y = (clave === 'api' ? .22 + k * .42 : .22 + k * .4) + k * .16 * suave(clave === activo ? a : 0); });
+          g.userData.filo.material.opacity = .14 + .7 * a; g.userData.filo.material.color.setHex(a > .5 ? 0xdfe6ff : 0x8fa6ff);
+          g.traverse(o => { if (o.material?.emissive && o.material.emissiveIntensity !== undefined && !o.material.map && o !== pedido) o.material.emissiveIntensity = .05 + .5 * a; });
+          if (i < cables.length) cables[i].material.color.setHex(i < idx - 1 || (i === idx - 1 && llego) ? 0x5c74d8 : i === idx - 1 ? 0xa9b8ff : 0x24306a);
+        });
+        senal.material.color.setHSL(.63, .9, activo === 'operacion' && !q ? .6 + .25 * Math.sin(ahora / 120) : .62);
+        return !listo || (activo === 'operacion' && !q);
       },
     };
     return escenaArq;
