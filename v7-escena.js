@@ -381,9 +381,13 @@ try {
     const cambio = paso(Math.min(.05, (ahora - antes) / 1000)); antes = ahora;
     if (cur.o > .004 && (cambio || forzar) && ahora - dibujado >= 16) { renderer.render(scene, camera); dibujado = ahora; forzar = false; }
     dibujarRayos(ahora);
+    // ∞ invisible y quieto (Experiencia en adelante): se dejan de pedir cuadros hasta el próximo scroll, resize o evento
+    if (cur.o <= .004 && !cambio && !forzar) { corriendo = false; return; }
     requestAnimationFrame(tic);
   };
   const arrancar = () => { if (corriendo) return; corriendo = true; antes = performance.now(); requestAnimationFrame(tic); };
+  addEventListener('scroll', arrancar, { passive: true }); addEventListener('resize', arrancar);
+  for (const ev of ['etapa', 'idioma', 'movimiento', 'pointermove']) document.addEventListener(ev, arrancar, { passive: true });
   armarEtiquetas(); paso(0); renderer.render(scene, camera); raiz.dataset.tres = '';
   document.addEventListener('visibilitychange', arrancar);
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); corriendo = false; delete raiz.dataset.tres; capa.style.opacity = 0; });

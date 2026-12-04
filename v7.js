@@ -10,12 +10,21 @@ arriba(); addEventListener('load', arriba);
 const sistemaQuieto = matchMedia('(prefers-reduced-motion: reduce)');
 const quieto = () => sistemaQuieto.matches || raiz.dataset.movimiento === 'off';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+let ingles = false; // antes que los rótulos de movimiento y sonido, que ya usan t()
 
 // ——— Movimiento reducido propio (E259), además del del sistema ———
 const botonMov = $('[data-movimiento]');
 try { if (localStorage.getItem('cv6-movimiento') === 'off') raiz.dataset.movimiento = 'off'; } catch {}
-const rotularMov = () => botonMov.setAttribute('aria-pressed', String(quieto()));
+// Copias de los dos controles que siguen a mano fuera de la portada (barra fija en escritorio, dentro del dock en el celular)
+const espejoMov = $('[data-espejo="movimiento"]'), espejoSonido = $('[data-espejo="sonido"]');
+const rotularMov = () => {
+  // Si el sistema ya pide movimiento reducido, el botón no puede cambiar nada: queda marcado y lo explica
+  const sistema = sistemaQuieto.matches, nota = sistema ? t('El sistema ya pide movimiento reducido', 'Your system already asks for reduced motion') : t('Reducir movimiento', 'Reduce motion');
+  for (const b of [botonMov, espejoMov]) { if (!b) continue; b.setAttribute('aria-pressed', String(quieto())); sistema ? b.setAttribute('aria-disabled', 'true') : b.removeAttribute('aria-disabled'); b.title = nota; }
+};
+sistemaQuieto.addEventListener?.('change', () => { rotularMov(); document.dispatchEvent(new Event('movimiento')); });
 botonMov.addEventListener('click', () => {
+  if (sistemaQuieto.matches) return;
   if (raiz.dataset.movimiento === 'off') delete raiz.dataset.movimiento; else raiz.dataset.movimiento = 'off';
   try { localStorage.setItem('cv6-movimiento', raiz.dataset.movimiento || 'sistema'); } catch {}
   rotularMov(); document.dispatchEvent(new Event('movimiento'));
@@ -35,9 +44,12 @@ function sonar(nombre, { tono = 1, vol } = {}) {
 }
 // Tic al pasar sobre un control: agudo, bajo y con un mínimo de 70 ms entre uno y otro.
 const tic = (tono = 1.7) => { const ahora = performance.now(); if (ahora - ultimoTic < 70) return; ultimoTic = ahora; sonar('click', { tono, vol: .1 }); };
+// El rótulo dice la acción («Silenciar» / «Activar sonido»), así que el botón no lleva aria-pressed: el lector anunciaría
+// «Silenciar, presionado». El estado visual sale de data-estado.
 const rotularSonido = estado => {
-  botonSonido.dataset.estado = estado; botonSonido.setAttribute('aria-pressed', String(estado === 'on'));
+  botonSonido.dataset.estado = estado;
   textoSonido.textContent = estado === 'on' ? t('Silenciar', 'Mute') : estado === 'error' ? t('Reintentar sonido', 'Retry sound') : t('Activar sonido', 'Turn sound on');
+  if (espejoSonido) { espejoSonido.dataset.estado = estado; espejoSonido.setAttribute('aria-label', textoSonido.textContent); espejoSonido.title = textoSonido.textContent; }
 };
 // Sonido siempre activo (pedido del dueño, 24/11): cada visita empieza con sonido y el botón dice «Silenciar». Los navegadores
 // sólo dejan sonar después de un gesto del visitante, así que se intenta en cada gesto válido (clic, toque, tecla) hasta que el
@@ -46,7 +58,7 @@ const rotularSonido = estado => {
 const silenciado = () => { try { return sessionStorage.getItem('cv-silencio') === '1'; } catch { return false; } };
 const guardarSilencio = si => { try { si ? sessionStorage.setItem('cv-silencio', '1') : sessionStorage.removeItem('cv-silencio'); } catch {} };
 try { localStorage.removeItem('cv-sonido'); } catch {}
-botonSonido.dataset.estado = silenciado() ? 'off' : 'on'; botonSonido.setAttribute('aria-pressed', String(!silenciado()));
+rotularSonido(silenciado() ? 'off' : 'on');
 async function encender(conAviso) {
   try {
     audio ??= new (window.AudioContext || window.webkitAudioContext)(); await audio.resume();
@@ -61,32 +73,36 @@ botonSonido.addEventListener('click', () => {
 });
 const GESTOS = ['pointerdown', 'pointerup', 'click', 'keydown', 'touchend'];
 const desbloquear = e => {
-  if (sonidoOn || silenciado() || e.target.closest?.('[data-sonido]')) return;
+  if (sonidoOn || silenciado() || e.target.closest?.('[data-sonido], [data-espejo="sonido"]')) return;
   encender(false).then(ok => { if (ok) GESTOS.forEach(g => removeEventListener(g, desbloquear, true)); });
 };
 GESTOS.forEach(g => addEventListener(g, desbloquear, true));
 document.addEventListener('click', e => {
-  const a = e.target.closest('a[href], button'); if (!a || a === botonSonido || a.matches('[data-copiar], [download], [data-etapa], [data-celular-accion]')) return;
+  const a = e.target.closest('a[href], button'); if (!a || a === botonSonido || a.matches('[data-espejo], [data-copiar], [download], [data-etapa], [data-celular-accion]')) return;
   sonar('click');
 }, true);
 document.addEventListener('pointerover', e => { const c = e.target.closest('a[href], button, [data-nodo]'); if (c && !c.contains(e.relatedTarget)) tic(); });
 $$('a[download]').forEach(a => a.addEventListener('click', () => sonar('success')));
 
 // ——— Idioma: español en la página, inglés en data-en; el cambio usa View Transitions si existe ———
-const traducibles = $$('[data-en], [data-aria-en], [data-alt-en]').map(el => ({ el, es: el.dataset.en !== undefined ? el.textContent : null, aria: el.getAttribute('aria-label'), alt: el.getAttribute('alt') }));
-let ingles = false;
+// Se buscan en cada cambio (la marquesina reemplaza sus nodos después de cargar); el español de cada nodo se guarda la
+// primera vez que se lo ve, antes de traducirlo.
+const originales = new WeakMap();
 function t(es, en) { return ingles ? en : es; }
 function aplicarIdioma() {
   ingles = new URL(location.href).searchParams.get('lang') === 'en';
   raiz.lang = t('es', 'en');
-  for (const { el, es, aria, alt } of traducibles) {
+  for (const el of $$('[data-en], [data-aria-en], [data-alt-en], [data-title-en]')) {
+    if (!originales.has(el)) originales.set(el, { es: el.dataset.en !== undefined ? el.textContent : null, aria: el.getAttribute('aria-label'), alt: el.getAttribute('alt'), title: el.getAttribute('title') });
+    const { es, aria, alt, title } = originales.get(el);
     if (es !== null) el.textContent = t(es, el.dataset.en);
     if (el.dataset.ariaEn) el.setAttribute('aria-label', t(aria, el.dataset.ariaEn));
     if (el.dataset.altEn) el.alt = t(alt, el.dataset.altEn);
+    if (el.dataset.titleEn) el.title = t(title, el.dataset.titleEn);
   }
   const enlace = $('[data-idioma]'), sig = new URL(location.href);
   sig.searchParams.set('lang', t('en', 'es')); enlace.href = sig; enlace.hreflang = t('en', 'es'); enlace.setAttribute('aria-checked', String(ingles));
-  rotularSonido(botonSonido.dataset.estado || 'off'); document.dispatchEvent(new Event('idioma'));
+  rotularSonido(botonSonido.dataset.estado || 'off'); rotularMov(); document.dispatchEvent(new Event('idioma'));
 }
 $('[data-idioma]').addEventListener('click', e => {
   if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -111,7 +127,9 @@ function decodificar(h) {
   h.dataset.decodificando = ''; h.setAttribute('aria-label', total);
   const inicio = performance.now(), largo = finales.reduce((n, f) => n + f.length, 0), fijar = finales.map(f => [...f].map((_, i) => 160 + i * (520 / Math.max(1, largo)) * 2.2 + Math.random() * 180));
   let ultimo = 0;
-  const cortar = () => { partes.forEach((b, k) => { b.textContent = finales[k]; }); delete h.dataset.decodificando; h.removeAttribute('aria-label'); document.removeEventListener('idioma', cortar); };
+  // Al cortar por un cambio de idioma, cada parte queda en el idioma nuevo (antes volvía al del comienzo del decodificado)
+  const texto = (b, k) => b.dataset.en === undefined ? finales[k] : t(originales.get(b)?.es ?? finales[k], b.dataset.en);
+  const cortar = () => { partes.forEach((b, k) => { b.textContent = texto(b, k); }); delete h.dataset.decodificando; h.removeAttribute('aria-label'); document.removeEventListener('idioma', cortar); };
   document.addEventListener('idioma', cortar, { once: true });
   const cuadro = ahora => {
     if (!('decodificando' in h.dataset)) return;
@@ -144,7 +162,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { if (quieto()) titulos.
   const mover = ahora => {
     if (!enVista || quieto()) return;
     const dt = Math.min(.05, (ahora - antes) / 1000); antes = ahora;
-    factor += (objetivo - factor) * .1; objetivo += (1 - objetivo) * .1;
+    const k = 1 - Math.pow(.9, dt * 60); factor += (objetivo - factor) * k; objetivo += (1 - objetivo) * k;
     for (const f of filas) {
       if (f.pausa) continue;
       const w = f.w; f.x -= f.lado * sentido * 40 * factor * dt; // ancho medido una vez: leer scrollWidth en cada cuadro forzaba layout
@@ -163,9 +181,9 @@ requestAnimationFrame(() => requestAnimationFrame(() => { if (quieto()) titulos.
   const descripciones = {
     tienda: [['Tienda', 'Store'], ['El pedido nace en la tienda: catálogo, carrito de invitado y cupones, en Astro y TypeScript.', 'The order starts in the store: catalog, guest cart and coupons, in Astro and TypeScript.']],
     api: [['API de comercio', 'Commerce API'], ['Medusa recalcula precio, stock y descuentos: el navegador nunca fija un total.', 'Medusa recalculates price, stock and discounts: the browser never sets a total.']],
-    datos: [['Base de datos', 'Database'], ['PostgreSQL guarda el pedido junto al catálogo y los clientes.', 'PostgreSQL stores the order next to the catalog and the customers.']],
+    datos: [['Base de datos', 'Database'], ['PostgreSQL guarda el pedido junto al catálogo y los clientes.', 'PostgreSQL stores the order alongside the catalog and the customers.']],
     pagos: [['Pagos', 'Payments'], ['Mercado Pago Checkout Pro cobra con conciliación e idempotencia: un reintento no cobra dos veces.', 'Mercado Pago Checkout Pro charges with reconciliation and idempotency: a retry never charges twice.']],
-    envios: [['Envíos', 'Shipping'], ['El envío se cotiza con el código postal.', 'Shipping is quoted from the postcode.']],
+    envios: [['Envíos', 'Shipping'], ['El envío se cotiza con el código postal.', 'Shipping is quoted from the postal code.']],
     operacion: [['Operación', 'Operations'], ['n8n automatiza lo que sigue y Sentry avisa si algo falla.', 'n8n automates what comes next and Sentry reports any error.']],
   };
   // Aristas del esquema 2D de respaldo (sin WebGL): la que llega a cada componente
@@ -247,7 +265,12 @@ requestAnimationFrame(() => requestAnimationFrame(() => { if (quieto()) titulos.
 (function dock() {
   const nav = $('[data-dock]'); if (!nav) return;
   const enlaces = $$('a[href^="#"]', nav), indicador = $('.indicador', nav);
-  const marcar = a => { enlaces.forEach(x => x === a ? x.setAttribute('aria-current', 'location') : x.removeAttribute('aria-current')); if (a) { indicador.style.width = a.offsetWidth + 'px'; indicador.style.transform = `translateX(${a.offsetLeft}px)`; } };
+  const marcar = a => {
+    enlaces.forEach(x => x === a ? x.setAttribute('aria-current', 'location') : x.removeAttribute('aria-current')); if (!a) return;
+    indicador.style.width = a.offsetWidth + 'px'; indicador.style.transform = `translateX(${a.offsetLeft}px)`;
+    // En pantallas angostas el dock se desliza de costado: la sección actual queda a la vista
+    if (nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2, behavior: quieto() ? 'instant' : 'smooth' });
+  };
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) marcar(enlaces.find(a => a.hash === '#' + e.target.id)); }), { rootMargin: '-45% 0px -50% 0px' });
   enlaces.forEach(a => { const s = $(a.hash); if (s) io.observe(s); });
   // Pedido del dueño: el dock tapaba textos. En la primera pantalla no aparece (tapaba el final de la portada) y al bajar
@@ -260,6 +283,18 @@ requestAnimationFrame(() => requestAnimationFrame(() => { if (quieto()) titulos.
   addEventListener('scroll', ubicar, { passive: true }); ubicar();
 })();
 
+
+// ——— Sonido y movimiento siempre a mano: fuera de la portada, una barra fija arriba a la derecha (escritorio) o dentro del
+// dock (celular). Las copias accionan los botones de la portada, así el estado es uno solo. ———
+(function ajustes() {
+  const caja = $('[data-ajustes]'); if (!caja) return;
+  espejoSonido.addEventListener('click', () => botonSonido.click());
+  espejoMov.addEventListener('click', () => botonMov.click());
+  const dock = $('[data-dock]'), angosta = matchMedia('(max-width:900px)');
+  const ubicar = () => (angosta.matches && dock ? dock : document.body).append(caja);
+  ubicar(); angosta.addEventListener('change', ubicar);
+  new IntersectionObserver(([e]) => { caja.toggleAttribute('data-oculto', e.isIntersecting); caja.inert = e.isIntersecting; }).observe($('.esquinas'));
+})();
 
 // ——— Las viñetas de backstage se animan al verse ———
 $$('[data-pase]:not(.practica)').forEach(f => new IntersectionObserver(([e], io) => { if (e.isIntersecting && !quieto()) { f.toggleAttribute('data-visto', true); io.disconnect(); } }, { threshold: .5 }).observe(f));
@@ -289,19 +324,20 @@ $$('[data-pase]:not(.practica)').forEach(f => new IntersectionObserver(([e], io)
       return `<article class="panel servicio" style="--k:${k}">
         <header class="panel-cabeza"><b>${s.nombre}</b><span class="estado${arriba ? '' : ' alerta'}"><i></i>${arriba ? t('operativo', 'operational') : t('con fallas hoy', 'failing today')}</span></header>
         <div class="panel-cifras">
-          <p class="cifra-grande"><span class="flap" aria-label="${pctTxt}%">${fichas(pctTxt)}<span class="ficha-s">%</span></span><small>${t('respondió', 'up')}</small></p>
+          <p class="cifra-grande"><span class="sr">${pctTxt}%</span><span class="flap" aria-hidden="true">${fichas(pctTxt)}<span class="ficha-s">%</span></span><small>${t('disponible', 'uptime')}</small></p>
           <p class="cifra-chica"><b class="cuenta" data-cuenta="${ms}">${ms}</b><small>ms ${t('de promedio', 'average')}</small></p>
           <p class="cifra-chica"><b>${dias.length}</b><small>${t('días medidos', 'days measured')}</small></p>
         </div>
         <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path class="spark-area" d="${area}"/><path class="spark-linea" d="${linea}" pathLength="1"/></svg>
         <div class="leds" aria-hidden="true">${leds}</div>
-        <p class="panel-pie">${t('respuesta por día y un LED por día', 'response per day and one LED per day')}</p>
+        <p class="panel-pie">${t('Tiempo de respuesta por día · un LED por día', 'Daily response time · one LED per day')}</p>
       </article>`;
     }).join('');
     const fecha = new Date(datos.actualizado);
-    actualizado.textContent = t('Última medición: ', 'Last check: ') + fecha.toLocaleString(ingles ? 'en' : 'es-AR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' });
+    actualizado.textContent = t('Última medición: ', 'Last check: ') + fecha.toLocaleString(ingles ? 'en' : 'es-AR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' }) + t(' (hora de Buenos Aires)', ' (Buenos Aires time)');
     if (datos.github) {
-      total.textContent = String(datos.github.total); total.dataset.cuenta = String(datos.github.total);
+      const total90 = datos.github.dias.slice(-90).reduce((n, [, c]) => n + c, 0); // el rótulo dice 90 días; datos.github.total suma todo el calendario
+      total.textContent = String(total90); total.dataset.cuenta = String(total90);
       const max = Math.max(1, ...datos.github.dias.map(([, n]) => n));
       mapa.innerHTML = datos.github.dias.slice(-91).map(([f, n], i) => `<i data-n="${n ? Math.ceil(n / max * 4) : 0}" style="--c:${Math.floor(i / 7)}" title="${f}: ${n}"></i>`).join('');
     }
@@ -467,9 +503,13 @@ const deHex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
     const vivo = ondas.length || rastro.size || ahora - movido < 400;
     if (ahora - ultimo >= (vivo ? 33 : 80)) { dibujar(); ultimo = ahora; }
     if (quieto() && !cambiaColor && !rastro.size && !ondas.length) { corriendo = false; return; }
+    // En las secciones con fondo propio la capa queda invisible: se corta el bucle cuando terminó de desvanecerse
+    if (raiz.hasAttribute('data-fondo-propio') && !rastro.size && !ondas.length && ahora - desdePropio > 900) { corriendo = false; return; }
     requestAnimationFrame(tic);
   };
   function pedir() { if (!corriendo) { corriendo = true; antes = performance.now(); requestAnimationFrame(tic); } }
+  let desdePropio = 0;
+  new MutationObserver(() => { desdePropio = performance.now(); if (!raiz.hasAttribute('data-fondo-propio')) pedir(); }).observe(raiz, { attributes: true, attributeFilter: ['data-fondo-propio'] });
   // Un clic en un lugar vacío manda una onda que recorre la ciudad en caracteres, con su sonido
   addEventListener('pointerdown', e => {
     if (quieto() || e.button !== 0 || e.target.closest('a,button,input,label,select,textarea,[role="button"],iframe,.celular') || raiz.hasAttribute('data-sobre-bucle')) return;
@@ -616,7 +656,10 @@ function botonAvanzar(sec, despuesDe) {
   document.addEventListener('etapa', () => { fijada = null; });
   // Con la sección fija, cada paso de la rueda es una etapa (en el trackpad se juntan los deltas chicos). En la primera y la
   // última etapa el paso siguiente sale de la sección, sin pasos muertos.
-  ruedaPorPasos(sec, () => true, sentido => {
+  // Con movimiento reducido el Ciclo deja de ser una escena fija y se lee como lista, igual que sin JS
+  const lista = () => sec.toggleAttribute('data-lista', quieto());
+  lista(); document.addEventListener('movimiento', () => { lista(); medir(); });
+  ruedaPorPasos(sec, () => !sec.hasAttribute('data-lista'), sentido => {
     // Con una ficha abierta, la rueda primero la cierra y no mueve nada más: mientras se lee, la escena queda quieta
     if (window.cvFicha?.abierta()) { window.cvFicha.cerrar(); return; }
     // La primera rueda después de llegar hace el zoom a la etapa actual (pedido del 21/11: se llega viendo el ∞ entero)
@@ -670,10 +713,13 @@ function botonAvanzar(sec, despuesDe) {
   let abierta = false, frame = null, cargas = 0, pasos = 0, adelantes = 0;
   // Inclinación: objetivo según el puntero en toda la sección, interpolado a .07 por cuadro.
   let tx = -8, ty = 4, x = -8, y = 4, moviendo = false;
-  const mover = () => {
-    x += (tx - x) * .07; y += (ty - y) * .07;
+  let antesMov = 0;
+  const mover = ahora => {
+    // Interpolación por tiempo (equivale a .07 por cuadro a 60 Hz), igual en pantallas de 120 Hz
+    const k = 1 - Math.pow(.93, Math.min(6, antesMov ? (ahora - antesMov) / 16.67 : 1)); antesMov = ahora;
+    x += (tx - x) * k; y += (ty - y) * k;
     cel.style.setProperty('--ry', x.toFixed(2) + 'deg'); cel.style.setProperty('--rx', y.toFixed(2) + 'deg');
-    if (Math.abs(tx - x) + Math.abs(ty - y) > .03) requestAnimationFrame(mover); else moviendo = false;
+    if (Math.abs(tx - x) + Math.abs(ty - y) > .03) requestAnimationFrame(mover); else { moviendo = false; antesMov = 0; }
   };
   const apuntar = (nx, ny) => { tx = nx; ty = ny; if (!moviendo) { moviendo = true; requestAnimationFrame(mover); } };
   if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
@@ -693,7 +739,11 @@ function botonAvanzar(sec, despuesDe) {
   let largo = history.length, vigia = null;
   // La base se toma cuando la tienda terminó de cargar por primera vez: lo que agrega esa primera carga no cuenta como paso.
   const revisar = () => { if (!cargas) return; const n = history.length; if (n > largo) { pasos += n - largo; adelantes = 0; largo = n; rotular(); } };
-  const alCargar = () => { if (!cargas++) largo = history.length; revisar(); };
+  const avisoAbierta = () => t('La tienda se abrió dentro del celular. Abajo están volver, inicio, avanzar, abrir en otra pestaña y cerrar.', 'The store opened inside the phone. Back, home, forward, open in a new tab and close are below it.');
+  const alCargar = () => { if (!cargas++) { largo = history.length; if (abierta) estado.textContent = avisoAbierta(); } revisar(); };
+  // Si la tienda no carga dentro del celular (caída o una página que no se deja embeber), se ofrece abrirla en otra pestaña.
+  let espera = null;
+  const sinCarga = () => { if (abierta && !cargas) { estado.textContent = t('La tienda no cargó dentro del celular. Podés abrirla en otra pestaña con el botón de abajo.', 'The store did not load inside the phone. You can open it in a new tab with the button below.'); } };
   function abrir() {
     if (abierta) return;
     if (!frame) {
@@ -711,14 +761,16 @@ function botonAvanzar(sec, despuesDe) {
     escala(); abierta = true; apuntar(0, 0); vigia = setInterval(revisar, 400);
     requestAnimationFrame(() => cel.toggleAttribute('data-abierta', true));
     controles.hidden = false; rotular(); sonar('on');
-    estado.textContent = t('La tienda se abrió dentro del celular. Abajo están volver, inicio, avanzar y cerrar.', 'The store opened inside the phone. Back, home, forward and close are below it.');
+    estado.textContent = cargas ? avisoAbierta() : t('Abriendo la tienda dentro del celular…', 'Opening the store inside the phone…');
+    clearTimeout(espera); espera = setTimeout(sinCarga, 10000);
     setTimeout(() => frame.focus(), quieto() ? 0 : 500);
   }
   function cerrar() {
-    abierta = false; clearInterval(vigia); cel.removeAttribute('data-abierta'); controles.hidden = true; apuntar(-8, 4); sonar('off');
+    abierta = false; clearInterval(vigia); clearTimeout(espera); cel.removeAttribute('data-abierta'); controles.hidden = true; apuntar(-8, 4); sonar('off');
     estado.textContent = t('La tienda se cerró.', 'The store closed.'); play.focus();
   }
   play.addEventListener('click', abrir);
+  document.addEventListener('idioma', () => { if (frame) frame.title = t('Tienda de Master Pet en vivo', 'Live Master Pet store'); });
   boton('cerrar').addEventListener('click', cerrar);
   boton('inicio').addEventListener('click', () => { if (frame) { frame.src = 'https://masterpet.com.ar/?' + Date.now().toString(36); sonar('click'); } });
   atras.addEventListener('click', () => { if (pasos > 0) { pasos--; adelantes++; rotular(); history.back(); sonar('click', { tono: .85 }); } });
@@ -739,10 +791,12 @@ function botonAvanzar(sec, despuesDe) {
   const hero = $('.poster'), fig = $('.ciudad-portada'); if (!fig) return;
   const fina = $('.fina', fig), luz = $('[data-trafico]', fig).getContext('2d'), con = $('[data-constelacion]', fig).getContext('2d');
   let x = 50, y = 42, tx = 50, ty = 42, mov = false, px = -999, py = -999;
-  const seguir = () => {
-    x += (tx - x) * .12; y += (ty - y) * .12;
+  let antesSeg = 0;
+  const seguir = ahora => {
+    const k = 1 - Math.pow(.88, Math.min(6, antesSeg ? (ahora - antesSeg) / 16.67 : 1)); antesSeg = ahora;
+    x += (tx - x) * k; y += (ty - y) * k;
     fina.style.setProperty('--mx', x + '%'); fina.style.setProperty('--my', y + '%');
-    if (Math.abs(tx - x) + Math.abs(ty - y) > .05) requestAnimationFrame(seguir); else mov = false;
+    if (Math.abs(tx - x) + Math.abs(ty - y) > .05) requestAnimationFrame(seguir); else { mov = false; antesSeg = 0; }
   };
   hero.addEventListener('pointermove', e => {
     const r = hero.getBoundingClientRect(); px = e.clientX - r.left; py = e.clientY - r.top;
@@ -1131,10 +1185,11 @@ if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
   let mx = -1, my = -1, siguiendo = false;
   function seguir() {
     if (siguiendo) return; siguiendo = true;
-    const paso = () => {
+    let antes = 0;
+    const paso = ahora => {
       if (mx < 0 || quieto()) { siguiendo = false; return; }
-      const dx = mx - px, dy = my - py;
-      px += dx * .22; py += dy * .22;
+      const dx = mx - px, dy = my - py, k = 1 - Math.pow(.78, Math.min(6, antes ? (ahora - antes) / 16.67 : 1)); antes = ahora;
+      px += dx * k; py += dy * k;
       if (!ocupado) pedir();
       if (Math.abs(dx) + Math.abs(dy) > .02) requestAnimationFrame(paso); else siguiendo = false;
     };
@@ -1186,7 +1241,7 @@ const iconoPestana = (() => {
   const caja = $('[data-medir]'); if (!caja) return;
   const boton = $('[data-medir-boton]', caja), lista = $('[data-medir-res]', caja);
   const SITIOS = [['masterpet.com.ar', 'https://masterpet.com.ar/', 'no-cors'], ['reyalejandro.github.io', location.origin + location.pathname, 'same-origin']];
-  const una = async (url, modo) => { const t0 = performance.now(); await fetch(url + (url.includes('?') ? '&' : '?') + 'medir=' + Date.now(), { mode: modo, cache: 'no-store', method: modo === 'no-cors' ? 'GET' : 'HEAD' }); return performance.now() - t0; };
+  const una = async (url, modo) => { const t0 = performance.now(); await fetch(url + (url.includes('?') ? '&' : '?') + 'medir=' + Date.now(), { mode: modo, cache: 'no-store', method: modo === 'no-cors' ? 'GET' : 'HEAD', signal: AbortSignal.timeout?.(5000) }); return performance.now() - t0; };
   boton.addEventListener('click', async () => {
     if (caja.hasAttribute('data-midiendo')) return;
     caja.toggleAttribute('data-midiendo', true); boton.setAttribute('aria-busy', 'true'); sonar('case', { vol: .3 });
@@ -1296,7 +1351,7 @@ const iconoPestana = (() => {
   // Dentro del Ciclo fijo no aparece: en el celular quedaba encima del espectro (etapa 08)
   const ciclo = $('[data-trayectoria]');
   const enCiclo = () => { if (!ciclo) return false; const r = ciclo.getBoundingClientRect(); return r.top <= 1 && r.bottom >= innerHeight - 1; };
-  const ver = () => { pedido = false; bot.toggleAttribute('data-visible', scrollY > innerHeight * .9 && !enCiclo()); };
+  const ver = () => { pedido = false; const si = scrollY > innerHeight * .9 && !enCiclo(); bot.toggleAttribute('data-visible', si); bot.inert = !si; };
   addEventListener('scroll', () => { if (!pedido) { pedido = true; requestAnimationFrame(ver); } }, { passive: true });
   bot.addEventListener('click', () => { scrollTo({ top: 0, behavior: quieto() ? 'instant' : 'smooth' }); sonar('click', { tono: 1.4, vol: .2 }); });
   ver();
@@ -1309,7 +1364,8 @@ const iconoPestana = (() => {
     pedido = false;
     const total = Math.max(1, document.documentElement.scrollHeight - innerHeight), c = contacto?.getBoundingClientRect();
     const ciclo = $('[data-trayectoria]')?.getBoundingClientRect(), fijo = ciclo && ciclo.top <= 1 && ciclo.bottom >= innerHeight - 1;
-    caja.toggleAttribute('data-visible', (innerWidth < 600 || scrollY > innerHeight * .75) && !fijo && !(c && c.top < innerHeight * .8));
+    const ver = (innerWidth < 600 || scrollY > innerHeight * .75) && !fijo && !(c && c.top < innerHeight * .8);
+    caja.toggleAttribute('data-visible', ver); caja.inert = !ver; // oculto sólo con opacidad: sin inert seguía en el orden de Tab
     caja.style.setProperty('--leido', (scrollY / total).toFixed(3));
   };
   addEventListener('scroll', () => { if (!pedido) { pedido = true; requestAnimationFrame(medir); } }, { passive: true });
@@ -1437,6 +1493,16 @@ const iconoPestana = (() => {
     if (destino < 0 || destino > total) salirDe(sec, sentido); else scrollTo({ top: lugar(destino), behavior: 'instant' });
   });
   botonAvanzar(sec, $('.capitulo-cabeza', sec));
+  // Teclado: al llegar con Tab a una slide que no está a la vista, el navegador desplazaba la ventana de costado y la dejaba
+  // corrida. Se deshace ese desplazamiento y se pasa a la slide del foco.
+  const ventanas = [$('.ph-fija', sec), $('.ph-ventana', sec)].filter(Boolean);
+  const enderezar = () => ventanas.forEach(v => { v.scrollLeft = 0; });
+  sec.addEventListener('focusin', e => {
+    if (!activo) return;
+    enderezar(); requestAnimationFrame(enderezar);
+    const i = slides.findIndex(s => s.contains(e.target));
+    if (i >= 0 && i !== meta) scrollTo({ top: lugar(i), behavior: 'instant' });
+  });
   const pedir = () => { if (!pedido) { pedido = true; requestAnimationFrame(pintar); } };
   addEventListener('scroll', pedir, { passive: true }); addEventListener('resize', medir); document.addEventListener('movimiento', medir);
   medir();
@@ -1447,11 +1513,13 @@ const iconoPestana = (() => {
 function lienzoVivo(cv, dibujar) {
   const ctx = cv.getContext('2d'); let w = 0, h = 0, visible = false, corriendo = false;
   const medir = () => {
-    const d = Math.min(devicePixelRatio || 1, 2) * Number(cv.dataset.escala || 1);
+    const d = Math.min(devicePixelRatio || 1, 1.5) * Number(cv.dataset.escala || 1); // fondo: con 1,5 alcanza y pinta casi la mitad que con 2
     w = cv.clientWidth; h = cv.clientHeight; cv.width = Math.round(w * d); cv.height = Math.round(h * d);
     ctx.setTransform(d, 0, 0, d, 0, 0); dibujar(ctx, w, h, 0, true);
   };
-  const tic = ahora => { if (!visible || document.hidden || quieto()) { corriendo = false; return; } dibujar(ctx, w, h, ahora); requestAnimationFrame(tic); };
+  // Tope de 30 cuadros por segundo: son fondos lentos y en pantallas de 120 Hz se pintaban cuatro veces más de lo necesario
+  let ultimo = 0;
+  const tic = ahora => { if (!visible || document.hidden || quieto()) { corriendo = false; return; } if (ahora - ultimo >= 32) { dibujar(ctx, w, h, ahora); ultimo = ahora; } requestAnimationFrame(tic); };
   const pedir = () => { if (visible && !corriendo && !quieto()) { corriendo = true; requestAnimationFrame(tic); } };
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; pedir(); }).observe(cv);
   new ResizeObserver(medir).observe(cv);
@@ -1481,13 +1549,15 @@ function lienzoVivo(cv, dibujar) {
   const zona = cv.closest('section');
   zona.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); px = e.clientX - r.left; py = e.clientY - r.top; }, { passive: true });
   zona.addEventListener('pointerleave', () => { px = py = -1e4; });
+  let tPrevio = 0;
   lienzoVivo(cv, (c, w, h, t, nuevo) => {
     const chico = innerWidth < 760, enlace = chico ? 90 : 120, huir = 90;
+    const k = t && tPrevio ? Math.min(6, (t - tPrevio) / 16.67) : 1; tPrevio = t; // cuadros de 60 Hz transcurridos (el lienzo va a 30)
     if (nuevo) pts = Array.from({ length: chico ? 40 : 90 }, () => ({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .4, vy: (Math.random() - .5) * .4, ox: 0, oy: 0, r: 1.2 + Math.random() * .8 }));
     for (const p of pts) {
-      if (t) { p.x = (p.x + p.vx + w) % w; p.y = (p.y + p.vy + h) % h; }
-      const dx = p.x - px, dy = p.y - py, d = Math.hypot(dx, dy) || 1, f = d < huir ? (1 - d / huir) * .8 * 40 : 0;
-      p.ox += (dx / d * f - p.ox) * .1; p.oy += (dy / d * f - p.oy) * .1;
+      if (t) { p.x = (p.x + p.vx * k + w) % w; p.y = (p.y + p.vy * k + h) % h; }
+      const dx = p.x - px, dy = p.y - py, d = Math.hypot(dx, dy) || 1, f = d < huir ? (1 - d / huir) * .8 * 40 : 0, s = 1 - Math.pow(.9, k);
+      p.ox += (dx / d * f - p.ox) * s; p.oy += (dy / d * f - p.oy) * s;
     }
     c.clearRect(0, 0, w, h); c.lineWidth = 1;
     // ponytail: pares O(n²) con n ≤ 90 (≈4000 distancias por cuadro); grilla espacial si se sube la cantidad
@@ -1553,7 +1623,7 @@ function lienzoVivo(cv, dibujar) {
     if (!run) { el.innerHTML = `<i class="ci-led"></i><a href="https://github.com/reyalejandro/${repo}/actions" target="_blank" rel="noopener">${t('Ver la última corrida en GitHub Actions', 'See the latest run on GitHub Actions')}</a>`; return; }
     const ok = run.conclusion === 'success', min = Math.max(1, Math.round((Date.parse(run.updated_at) - Date.parse(run.run_started_at)) / 60000) || 1);
     const url = /^https:\/\/github\.com\//.test(run.html_url) ? run.html_url : `https://github.com/reyalejandro/${repo}/actions`;
-    el.innerHTML = `<i class="ci-led"${ok ? ' data-ok' : ' data-falla'}></i><a href="${esc(url)}" target="_blank" rel="noopener">${esc(run.name)} #${Number(run.run_number)}</a><span>${ok ? t('en verde', 'green') : esc(run.conclusion)}</span><span>${min} min</span><small>${t('en vivo · API de GitHub', 'live · GitHub API')}</small>`;
+    el.innerHTML = `<i class="ci-led"${ok ? ' data-ok' : ' data-falla'}></i><a href="${esc(url)}" target="_blank" rel="noopener">${esc(run.name)} #${Number(run.run_number)}</a><span>${ok ? t('en verde', 'green') : esc(t({ failure: 'falló', cancelled: 'cancelada', timed_out: 'sin tiempo', skipped: 'salteada' }[run.conclusion] || run.conclusion, run.conclusion))}</span><span>${min} min</span><small>${t('en vivo · API de GitHub', 'live · GitHub API')}</small>`;
     li.toggleAttribute('data-ok', ok);
   }
   async function desplegar(li, animar) {
@@ -1574,8 +1644,13 @@ function lienzoVivo(cv, dibujar) {
     const run = await ci; if (!sigue()) return;
     ficha.dataset.fase = 'listo'; pintarCI(li, run); sonar(run && run.conclusion !== 'success' ? 'error' : 'success', { vol: .18 });
   }
+  const acordeon = matchMedia('(max-width:860px)');
   function elegir(li, animar = true) {
-    if (elegido === li) return;
+    if (elegido === li) {
+      // En el celular es un acordeón: tocar el repo abierto lo cierra
+      if (!acordeon.matches) return;
+      elegido = null; turno++; li.removeAttribute('data-elegido'); $('.repo-elegir', li).setAttribute('aria-expanded', 'false'); $('.repo-ficha', li).hidden = true; return;
+    }
     elegido = li;
     repos.forEach(r => { const si = r === li; r.toggleAttribute('data-elegido', si); $('.repo-elegir', r).setAttribute('aria-expanded', String(si)); $('.repo-ficha', r).hidden = !si; });
     desplegar(li, animar);
@@ -1671,7 +1746,8 @@ function lienzoVivo(cv, dibujar) {
     const dibujo = DIBUJOS[cv.dataset.fondoVivo]; if (!dibujo) return;
     const zona = cv.closest('section'), p = { x: -1e4, y: -1e4, f: 0, meta: 0 };
     let ultimo = null;
-    const pintar = (c, w, h, ahora) => { ultimo = [c, w, h]; p.f += (p.meta - p.f) * (ahora ? .08 : 1); dibujo(c, w, h, (ahora || 0) / 1000, p); };
+    let previo = 0;
+    const pintar = (c, w, h, ahora) => { ultimo = [c, w, h]; const dt = ahora && previo ? Math.min(.1, (ahora - previo) / 1000) : 0; previo = ahora; p.f += (p.meta - p.f) * (ahora ? 1 - Math.pow(.92, dt * 60) : 1); dibujo(c, w, h, (ahora || 0) / 1000, p); };
     lienzoVivo(cv, pintar);
     let pedido = false;
     const quietoConPuntero = () => { if (!quieto() || !ultimo || pedido) return; pedido = true; requestAnimationFrame(() => { pedido = false; pintar(...ultimo, 0); }); };

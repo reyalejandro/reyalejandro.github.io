@@ -52,8 +52,8 @@ button { font:inherit; color:inherit; cursor:pointer; }
 .sonido,.idioma { font:inherit; background:none; border:1px solid var(--linea); border-radius:999px; padding:6px 14px; min-height:36px; display:inline-flex; align-items:center; gap:8px; text-transform:uppercase; }
 .sonido .barras { display:inline-flex; align-items:flex-end; gap:2px; height:10px; }
 .sonido .barras i { width:2px; height:3px; background:currentColor; border-radius:1px; }
-.sonido[aria-pressed="true"] { background:var(--azul); border-color:var(--azul); color:#fff; }
-.sonido[aria-pressed="true"] .barras i { animation:eq .8s ease-in-out infinite alternate; }
+.sonido[data-estado="on"] { background:var(--azul); border-color:var(--azul); color:#fff; }
+.sonido[data-estado="on"] .barras i { animation:eq .8s ease-in-out infinite alternate; }
 .sonido .barras i:nth-child(2) { animation-delay:.2s; } .sonido .barras i:nth-child(3) { animation-delay:.4s; }
 @keyframes eq { to { height:10px; } }
 .nombre { position:relative; z-index:1; align-self:start; padding:0 var(--g); font-weight:850; font-stretch:62%; text-transform:uppercase; line-height:.78; letter-spacing:-.01em; font-size:clamp(5rem,19.5vw,22rem); }
@@ -193,7 +193,7 @@ html[data-movimiento="off"] *,html[data-movimiento="off"] *::before,html[data-mo
 @media (max-width:380px) { .dock { padding:4px; } .dock a { min-width:0; padding:0 4px; font-size:.6875rem; letter-spacing:0; } }
 /* R9 Cifras tabulares en todo lo que cuenta o fecha (ancho reservado) */
 .cifra, time, .acto-datos, .secuencia text { font-variant-numeric:tabular-nums; }
-.cifra { display:inline-block; min-width:2.4ch; text-align:right; color:var(--azul-claro); }
+.cifra { display:inline-block; min-width:3ch; text-align:right; color:var(--azul-claro); }
 /* R10 Cortes de línea: balance en títulos, pretty en párrafos (sin viudas) */
 h1,h2,h3,.resultado,.acto-nombre { text-wrap:balance; }
 p,li { text-wrap:pretty; }
@@ -318,7 +318,7 @@ html[data-tres] .lugar-bucle .respaldo { visibility:hidden; }
 .pildora:focus-visible { outline:2px solid var(--azul-claro); outline-offset:3px; }
 .pildora .chip { display:grid; place-items:center; flex:none; width:30px; height:30px; border-radius:calc(var(--r) - 5px); background:linear-gradient(180deg,#4b72ff,#1b3ad1); box-shadow:inset 0 1px 0 rgb(255 255 255 / .4), inset 0 -1px 0 rgb(0 0 0 / .3), 0 2px 8px rgb(27 58 209 / .55); }
 .pildora .chip svg { width:15px; height:15px; fill:#fff; }
-.pildora.lleno,.pildora[aria-pressed="true"],.copiar[data-ok] { color:#fff;
+.pildora.lleno,.pildora[aria-pressed="true"],.sonido.pildora[data-estado="on"],.copiar[data-ok] { color:#fff;
   background:linear-gradient(180deg,#4f75ff,#1d3fe0) padding-box, linear-gradient(180deg,rgb(255 255 255 / .75),rgb(255 255 255 / .12) 50%,rgb(10 20 80 / .7)) border-box; }
 .rueda { display:inline-block; overflow:hidden; height:1.25em; line-height:1.25em; vertical-align:middle; }
 .rueda > span { display:block; text-shadow:0 1.25em 0 currentColor; transition:transform .5s var(--salida); }
@@ -1134,7 +1134,7 @@ html[data-vivo] .tray-pasos > li { grid-area:1/1; position:relative; inset:auto;
 /* Sticker holográfico (material X18): el brillo se corre con el balanceo */
 .holo { position:absolute; right:18px; top:30px; width:46px; height:46px; border-radius:50%;
   background:conic-gradient(from calc(var(--ang) * 160 + 20deg),#ff9be4,#9be7ff,#b8ffb0,#ffe59b,#ff9be4); opacity:.75; mix-blend-mode:screen; box-shadow:inset 0 0 0 1px rgb(255 255 255 / .4); }
-.barras { position:absolute; right:18px; bottom:20px; width:56px; height:16px; opacity:.4;
+.cara .barras { position:absolute; right:18px; bottom:20px; width:56px; height:16px; opacity:.4;
   background:repeating-linear-gradient(90deg,var(--tinta) 0 2px,transparent 2px 4px,var(--tinta) 4px 5px,transparent 5px 8px); }
 .cred-girar { position:absolute; right:-10px; bottom:-14px; z-index:2; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; color:#fff; border:1px solid rgb(255 255 255 / .28);
   background:linear-gradient(180deg,rgb(255 255 255 / .18),rgb(255 255 255 / .04)); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
@@ -1161,9 +1161,9 @@ html[data-movimiento="off"] .tarjeta { transition:none; }
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4.5 10.6 23 10.8'%3E%3Cpath d='M16 16c-2.2-3.1-3.9-4.6-6-4.6a4.6 4.6 0 0 0 0 9.2c2.1 0 3.8-1.5 6-4.6s3.9-4.6 6-4.6a4.6 4.6 0 0 1 0 9.2c-2.1 0-3.8-1.5-6-4.6Z' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3C/svg%3E") center/contain no-repeat;
   filter:drop-shadow(0 0 10px rgb(180 200 255 / .35)); }
 .cred-datos { margin-top:0; order:3; }
-.barras { position:static; order:4; align-self:flex-start; margin-top:12px; }
+.cara .barras { position:static; order:4; align-self:flex-start; margin-top:12px; }
 .holo { order:2; } .cred-tipo,.credencial h3,.cred-desc { order:1; }
-.holo,.barras { display:block; }
+.holo,.cara .barras { display:block; }
 .dorso > * { order:0; } .dorso .cred-tipo { order:-1; }
 
 /* ——— En vivo · dashboard (E253, E016, E053, E055, E254, E171): paneles de vidrio oscuro con LED ——— */
@@ -1393,7 +1393,7 @@ html[data-cambios] #contacto:not([data-adentro]) { clip-path:ellipse(90% calc((.
    Proyecto, Ciclo y Contacto quedan en ícono (el texto sigue para lectores) y nada se achica por debajo de su contenido. */
 .esquinas > span:first-child { flex:none; white-space:nowrap; }
 .controles > * { flex:none; }
-@media (min-width:861px) and (max-width:1180px) {
+@media (min-width:861px) and (max-width:1300px) {
   .esquinas nav .rueda { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .esquinas nav .pildora { padding-inline:6px; }
 }
@@ -1548,3 +1548,54 @@ html[data-cambios] #repos:not([data-adentro]) {
   .ver-todo { width:44px; padding:0; justify-content:center; }
   .ver-todo span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 }
+
+/* ═══════════ Auditoría 03/12: accesibilidad, toque y movimiento reducido ═══════════ */
+/* Sonido y movimiento fuera de la portada: barra fija arriba a la derecha en escritorio; en el celular van dentro del dock */
+body > .ajustes { position:fixed; z-index:33; top:max(12px,env(safe-area-inset-top)); right:max(16px,env(safe-area-inset-right)); display:flex; gap:6px;
+  transition:opacity .3s ease, transform 600ms var(--resorte), visibility 0s; }
+body > .ajustes[data-oculto] { opacity:0; transform:translateY(-12px); visibility:hidden; transition:opacity .3s ease, transform 600ms var(--resorte), visibility 0s .3s; }
+.ajustes .pildora.solo-icono { width:44px; min-height:44px; }
+.dock .ajustes { display:flex; gap:2px; margin-left:4px; }
+.dock .ajustes .pildora { min-height:44px; }
+/* El dock suma Formación y En vivo: en pantallas angostas se desliza de costado */
+@media (max-width:900px) {
+  .dock { max-width:calc(100vw - 24px); overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; }
+  .dock::-webkit-scrollbar { display:none; }
+  .dock a { flex:none; }
+}
+/* Movimiento reducido: el Ciclo se lee como lista, igual que sin JS */
+.trayectoria[data-lista] { height:auto; overflow-x:clip; }
+.trayectoria[data-lista] .tray-fija { position:static; height:auto; overflow:visible; }
+.trayectoria[data-lista] .tray-marco { display:block; height:auto; }
+.trayectoria[data-lista] :is(.tray-lienzo, .espectro, .ver-todo, .avanzar, .vistas) { display:none; }
+.trayectoria[data-lista] .tray-pasos { min-height:0; }
+.trayectoria[data-lista] .tray-pasos > li { position:static; opacity:1; transform:none; filter:none; margin-top:32px; }
+.trayectoria[data-lista] .tray-pasos .etapa-datos :is(dl, .practica) { display:block; }
+/* Contacto tiene fondo azul: el foco va en blanco y el botón principal se invierte para no fundirse con el fondo */
+.contacto :is(a, button):focus-visible { outline:2px solid #fff; outline-offset:3px; }
+.contacto .pildora.lleno:not([data-ok]):not(:hover) { color:#1d3fe0;
+  background:linear-gradient(180deg,#fff,#dfe5ff) padding-box, linear-gradient(180deg,#fff,rgb(255 255 255 / .4) 50%,rgb(10 20 80 / .5)) border-box; }
+/* Escritorio: las herramientas del panel están ocultas (van en los rayos); con teclado se muestran mientras tienen el foco */
+@media (min-width:861px) { .tray-pasos .herramientas:has(:focus-visible) { position:static; width:auto; height:auto; overflow:visible; clip-path:none; white-space:normal; } }
+@media (min-width:861px) { .espectro-etapa { justify-content:center; } }
+/* Toque: todo control llega a 44 px */
+@media (pointer:coarse) {
+  :is(.vista, .ver-todo, .herramientas li, button.etq3d, .meta a, .subir, nav.dock a, .contacto .correo, .medir-res a, .vivo-nota a) { min-height:44px; }
+  :is(.ver-todo, .subir, button.etq3d, nav.dock a) { min-width:44px; }
+  .capitulo-cabeza .mono a { min-height:44px; }
+  :is(.meta a, .vivo-nota a, .capitulo-cabeza .mono a) { display:inline-flex; align-items:center; }
+  .herramientas li { display:inline-flex; align-items:center; }
+}
+/* Espectro en dos filas de 4 (botones de 44 px de ancho) donde hay alto; en pantallas bajas (320×640) el Ciclo no tiene lugar:
+   ponytail: ahí quedan una fila de 8 botones de 36 px de ancho y los chips de 34 px de alto, por encima del mínimo AA de 24 px */
+@media (pointer:coarse) and (max-width:440px) and (min-height:700px) {
+  .trayectoria .espectro { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@media (pointer:coarse) and (max-height:699px) { .tray-pasos .herramientas li { min-height:0; } }
+/* Nombres largos de repos: en pantallas chicas parten la línea en vez de cortarse */
+@media (max-width:360px) { .repo-nombre { white-space:normal; overflow-wrap:anywhere; text-overflow:clip; } }
+/* Datos de la barra de arriba sobre la ciudad: una sombra les da contraste en cualquier punto */
+.esquinas > span:first-child { text-shadow:0 0 6px #0A0A0A, 0 0 2px #0A0A0A; }
+.esquinas nav .rueda { white-space:nowrap; }
+/* La barra suma Experiencia y Repos: entre 1301 y 1500 px las pastillas van sin el chip del ícono para que todo entre en una línea */
+@media (min-width:1301px) and (max-width:1500px) { .esquinas nav .chip { display:none; } }

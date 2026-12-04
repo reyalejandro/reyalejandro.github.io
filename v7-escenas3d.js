@@ -25,7 +25,15 @@ if (cajas.length) try {
   };
   const lienzoTex = (w, h, dibujar) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.repintar = () => { dibujar(c.getContext('2d'), w, h); t.needsUpdate = true; }; t.userData.repintar(); return t; };
 
+  // Cada escena arma su renderer y su entorno recién cuando su sección se acerca a la vista (antes se armaban las tres al
+  // cargar). Se observa la sección y no la caja: dos escenas viven en slides corridas de costado.
   function motor(caja, armar) {
+    new IntersectionObserver(([e], io) => {
+      if (!e.isIntersecting) return; io.disconnect();
+      try { armarMotor(caja, armar); } catch (err) { console.warn('Escena 3D no disponible:', err); }
+    }, { rootMargin: '900px 0px' }).observe(caja.closest('section') || caja);
+  }
+  function armarMotor(caja, armar) {
     const canvas = caja.querySelector('canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -133,7 +141,9 @@ if (cajas.length) try {
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); caja.removeAttribute('data-listo'); });
     canvas.addEventListener('webglcontextrestored', () => { caja.toggleAttribute('data-listo', true); escena.despertar(); });
     renderer.render(scene, camera); caja.toggleAttribute('data-listo', true);
-    const titulo = caja.parentElement.querySelector('svg.iso title')?.textContent; if (titulo && !caja.querySelector('button')) { caja.setAttribute('role', 'img'); caja.setAttribute('aria-label', titulo); }
+    // El rótulo sale del <title> del SVG de respaldo, que v7.js traduce: se vuelve a leer en cada cambio de idioma
+    const rotular = () => { const titulo = caja.parentElement.querySelector('svg.iso title')?.textContent; if (titulo && !caja.querySelector('button')) { caja.setAttribute('role', 'img'); caja.setAttribute('aria-label', titulo); } };
+    rotular(); document.addEventListener('idioma', rotular);
     return escena;
   }
 

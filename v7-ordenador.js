@@ -9,6 +9,8 @@ const caja = document.querySelector('[data-ordenador]');
 const raiz = document.documentElement;
 const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches || raiz.dataset.movimiento === 'off';
 if (caja) try {
+  // Se arma (y se descarga three.js) recién cuando Contacto se acerca a la vista
+  await new Promise(listo => new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); listo(); } }, { rootMargin: '900px 0px' }).observe(caja.closest('section') || caja));
   const THREE = await import('three');
   const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
   const { RoundedBoxGeometry } = await import('three/addons/geometries/RoundedBoxGeometry.js');
